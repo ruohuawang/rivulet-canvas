@@ -10,6 +10,7 @@ import type { Json, PatchOperation } from '@rcp/protocol';
 import { CanvasView } from './CanvasView';
 import { PanelDock, type PanelId } from './panels';
 import { useWorkspace } from './state';
+import release from '../../../release.json';
 
 function downloadBlob(name: string, data: BlobPart, mime: string) {
   const url = URL.createObjectURL(new Blob([data], { type: mime }));
@@ -236,7 +237,7 @@ export function App() {
         <main style={{ maxWidth: 1080, margin: '0 auto', padding: '48px 32px', width: '100%' }}>
           <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 36 }}>
             <div>
-              <div className="rc-badge rc-badge-organic" style={{ marginBottom: 12 }}>RCP 0.1.0 · Local-first canvas</div>
+              <div className="rc-badge rc-badge-organic" style={{ marginBottom: 12 }}>v{release.version} · Local-first canvas</div>
               <h1 className="rc-title" style={{ fontSize: 30, margin: 0 }}>Rivulet Canvas</h1>
               <p className="rc-muted" style={{ margin: '6px 0 0' }}>A soft, open canvas for diagrams, computation, and agent collaboration.</p>
             </div>

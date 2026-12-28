@@ -2,9 +2,17 @@
 
 Rivulet Canvas 是一个本地运行的交互画布。你可以在 DeepSeek Harness 的对话中生成图表、流程图和参数实验，拖动控件观察结果，也可以打开独立画布继续查看和编辑。
 
+## 在 DSH 回答中直接使用画布
+
+下面是国债收益率期限结构的实际对话截图。回答先解释如何观察短端斜率和衰减速度，交互曲线与滑块直接显示在回答下方。点击标题旁的「独立画布」可以进入工作区继续查看和编辑。
+
+![DSH 对话回答中嵌入的国债收益率期限结构画布](docs/examples/dsh-inline-treasury.png)
+
+拖动参数滑块可以观察曲线形状的变化。截图使用模型假设值，适合探索期限结构的变化规律。
+
 ## 看看它能做什么
 
-以下截图来自 DSH 默认工作区生成的画布，展示的是实际运行中的独立画布界面。
+以下截图展示独立画布中的更多示例，可以打开工作区继续调整和编辑。
 
 ### 国债收益率期限结构
 
@@ -32,6 +40,12 @@ Rivulet Canvas 是一个本地运行的交互画布。你可以在 DeepSeek Harn
 4. 关闭旧的 DSH Web 窗口，双击 `Install-RivuletCanvas.cmd` 安装插件。安装完成后运行 `Open-Host-RivuletCanvas.cmd`，打开加载画布插件的 DSH Web。
 
 如果安装窗口很快关闭，可以在解压目录打开 PowerShell，运行 `node .\install.mjs .` 查看错误。更多说明见 [安装使用指南](docs/安装使用.md)。
+
+### 确认插件和版本
+
+在 PowerShell 运行 `dsh plugin --profile web list`，查找 `rivulet-canvas-dsh-plugin`。插件安装在 DSH 的 Web 配置中。安装后重新启动 DSH Web，在「插件」的已安装列表中搜索 `Rivulet Canvas`。新版插件名称会带有版本号，独立画布首页也会显示版本。若仍看到旧名称，请检查是否重新安装了更新后的发行包，并确认启动的是 `web` 配置。
+
+源码中的产品版本由 [release.json](release.json) 维护。构建时会将版本写入插件元数据、命令行和画布界面。文档协议版本和画布修订号各自独立。
 
 ## 在对话里使用
 

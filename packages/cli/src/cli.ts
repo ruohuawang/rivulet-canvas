@@ -12,10 +12,11 @@ import { canonicalJson, createEmptyDocument, parseAndValidateImport, validateDoc
 import { getPorts } from '@rcp/components/catalog';
 import { encodeContextToken } from '@rcp/clipboard';
 import { CANVAS_TOOLS, CANVAS_TOOL_SCHEMA_VERSION, getCanvasTool } from '@rcp/agent-tools';
+import release from '../../../release.json';
 import { BridgeClient } from '@rcp/bridge/client';
 import { compileIntent, IntentError, type CompileResult } from '@rcp/intent';
 
-const VERSION = '0.9.7';
+const VERSION = release.version;
 const selfDir = path.dirname(fileURLToPath(import.meta.url));
 const distributionMode = await stat(path.join(selfDir, 'bridge.mjs')).then(() => true).catch(() => false);
 const repoRoot = distributionMode ? selfDir : path.resolve(selfDir, '..', '..');
@@ -471,7 +472,7 @@ async function start(opts: Record<string, string | boolean | undefined>): Promis
     const h = await health(existing.bridgeUrl, token);
     if (h?.launchId === existing.launchId) {
       const wsOk = await fetch(`${existing.workspaceUrl}/__rcp_launch_id`).then(r => r.ok).catch(() => false);
-      if (wsOk && h.toolSchemaVersion === CANVAS_TOOL_SCHEMA_VERSION) return { status: 'ready', reused: true, version: VERSION, bridgeUrl: existing.bridgeUrl, workspaceUrl: existing.workspaceUrl, tokenSource: source };
+      if (wsOk && existing.version === VERSION && h.toolSchemaVersion === CANVAS_TOOL_SCHEMA_VERSION) return { status: 'ready', reused: true, version: VERSION, bridgeUrl: existing.bridgeUrl, workspaceUrl: existing.workspaceUrl, tokenSource: source };
       if (wsOk) {
         // stop() independently verifies both launch IDs before terminating owned processes.
         await stop();

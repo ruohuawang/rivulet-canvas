@@ -1,8 +1,9 @@
-import { writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { build } from 'vite';
 
 const root = process.cwd();
+const { version } = JSON.parse(await readFile(path.join(root, 'release.json'), 'utf8'));
 const workspaceAliases = [
   { find: /^@rcp\/components\/catalog$/, replacement: path.join(root, 'packages/components/src/registry.ts') },
   { find: /^@rcp\/([^/]+)$/, replacement: path.join(root, 'packages/$1/src/index.ts') },
@@ -31,12 +32,23 @@ await build({
   },
 });
 await writeFile(path.join(root, 'packages/adapter-deepseek/plugin/package.json'), JSON.stringify({
-  name: 'rivulet-canvas-dsh-plugin', version: '0.9.7', type: 'module',
+  name: 'rivulet-canvas-dsh-plugin', version, type: 'module',
   main: './deepseek-canvas.mjs',
-  exports: { '.': './deepseek-canvas.mjs', './client': './client.js', './package.json': './package.json' },
+  exports: { '.': './deepseek-canvas.mjs', './client': './client.js', './package.json': './package.json', './locale/*.json': './locale/*.json' },
   dsh: { bundle: { patch: './cordis.patch.yml' }, client: { platform: 'web' } },
   description: 'Rivulet Canvas tools for DeepSeek Harness'
 }, null, 2) + '\n');
+const localeDir = path.join(root, 'packages/adapter-deepseek/plugin/locale');
+await mkdir(localeDir, { recursive: true });
+for (const [language, description] of [
+  ['en', `Interactive canvases and charts for DeepSeek Harness · v${version}`],
+  ['zh', `在对话中查看和调整交互画布与图表 · v${version}`],
+  ['zh-cn', `在对话中查看和调整交互画布与图表 · v${version}`],
+]) {
+  await writeFile(path.join(localeDir, language + '.json'), JSON.stringify({
+    meta: { title: `Rivulet Canvas · v${version}`, description },
+  }, null, 2) + '\n');
+}
 await writeFile(path.join(root, 'packages/adapter-deepseek/plugin/cordis.patch.yml'),
   "- insert:\n    - id: rivulet-canvas\n      name: rivulet-canvas-dsh-plugin\n");
 console.info('Built packages/adapter-deepseek/plugin/deepseek-canvas.mjs');

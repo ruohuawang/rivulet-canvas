@@ -3,12 +3,22 @@ import { execFileSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createConnection } from 'node:net';
 import { resolveHostCommand, spawnHostCommand } from './host-command.mjs';
 try {
 const root = path.dirname(fileURLToPath(import.meta.url));
 const installed = path.join(os.homedir(), '.rivulet-canvas', 'installed.json');
 const savedPath = existsSync(installed) ? JSON.parse(readFileSync(installed, 'utf8')).dshPath : undefined;
 const dsh = resolveHostCommand('dsh', { savedPath });
+// Avoid starting a second Web host on DSH's default port.
+const webPortBusy = await new Promise(resolve => {
+  const socket = createConnection({ host: '127.0.0.1', port: 3080 });
+  socket.setTimeout(1000);
+  socket.once('connect', () => { socket.destroy(); resolve(true); });
+  socket.once('error', () => { socket.destroy(); resolve(false); });
+  socket.once('timeout', () => { socket.destroy(); resolve(true); });
+});
+if (webPortBusy) throw new Error('DSH Web 端口 3080 已被占用。请先关闭已运行的 DSH Web，再重新打开。可用 Get-NetTCPConnection -LocalPort 3080 -State Listen 查看进程。');
 // Start also upgrades an older, verified tool-owned Bridge when necessary.
 execFileSync(process.execPath, [path.join(root, 'cli.mjs'), 'start'], { stdio: 'inherit' });
 const data = process.env.RCP_CLI_DATA_DIR ?? path.join(process.env.APPDATA ?? os.homedir(), 'rivulet-canvas');

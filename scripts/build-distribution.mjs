@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const root = process.cwd();
+const { version } = JSON.parse(await readFile(path.join(root, 'release.json'), 'utf8'));
 const out = path.join(root, 'dist', 'rivulet-canvas');
 const run = script => execFileSync(process.execPath, [script], { cwd: root, stdio: 'inherit' });
 
@@ -49,7 +50,7 @@ for (const file of docFiles) {
 
 await writeFile(path.join(out, 'package.json'), JSON.stringify({
   name: 'rivulet-canvas',
-  version: '0.9.7',
+  version,
   private: true,
   type: 'module',
   engines: { node: '>=20.19' },

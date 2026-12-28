@@ -3,6 +3,7 @@ import { persistDocument, loadGrants, saveGrants } from './plugin-store';
 import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import release from '../../../release.json';
 import { DocumentEngine } from '@rcp/core';
 import { validateDocument, type Json, type RcpDocument, type Transaction } from '@rcp/protocol';
 import { recomputeDocument } from '@rcp/runtime';
@@ -164,7 +165,7 @@ export function apply(ctx: CordisLike): () => void {
     });
     disposers.push(disposer);
   }
-  console.info(`[rivulet-canvas] registered ${CANVAS_TOOLS.length} RCP tools (${bridgeUrl ? 'shared bridge' : `store: ${storeDir}`})`);
+  console.info(`[rivulet-canvas] v${release.version} registered ${CANVAS_TOOLS.length} RCP tools (${bridgeUrl ? 'shared bridge' : `store: ${storeDir}`})`);
   return () => { for (const d of disposers) d(); };
 }
 

@@ -10,8 +10,9 @@ import { createHash } from 'node:crypto';
 import { zipSync } from 'fflate';
 
 const root = process.cwd();
+const { version } = JSON.parse(await readFile(path.join(root, 'release.json'), 'utf8'));
 const source = path.join(root, 'dist', 'rivulet-canvas');
-const out = path.resolve(root, process.env.RCP_ZIP_OUT ?? path.join('dist', 'rivulet-canvas-v0.9.7.zip'));
+const out = path.resolve(root, process.env.RCP_ZIP_OUT ?? path.join('dist', `rivulet-canvas-v${version}.zip`));
 const prefix = '';
 const required = [
   'Install-RivuletCanvas.cmd',
@@ -20,6 +21,8 @@ const required = [
   'plugin/deepseek-canvas.mjs',
   'plugin/client.js',
   'plugin/package.json',
+  'plugin/locale/en.json',
+  'plugin/locale/zh.json',
   'plugin/cordis.patch.yml',
   'cli.mjs',
   'bridge.mjs',
