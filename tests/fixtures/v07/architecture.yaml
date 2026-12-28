@@ -1,0 +1,29 @@
+version: 1
+title: Agent Harness 架构
+layout: {direction: LR}
+groups:
+  - {id: frontend, label: 用户交互}
+  - {id: orchestration, label: 编排层}
+  - {id: execution, label: 执行层}
+  - {id: foundation, label: 基础设施}
+nodes:
+  - {id: user, label: 用户交互, description: 会话、指令与流式反馈, group: frontend}
+  - {id: planner, label: 任务规划, description: 目标分解与计划 DAG, group: orchestration}
+  - {id: router, label: 模型路由, description: 按能力与成本选择模型, group: orchestration}
+  - {id: subagents, label: Subagents, description: 并行子任务执行与汇总, group: execution}
+  - {id: tools, label: 工具, description: 文件、终端、搜索与代码执行, group: execution}
+  - {id: permissions, label: 权限, description: 最小授权与人工审批, group: execution}
+  - {id: context, label: 上下文, description: 记忆检索、压缩与注入, group: foundation}
+  - {id: storage, label: 存储, description: 会话、产物与审计日志, group: foundation}
+edges:
+  - {from: user, to: planner, kind: control, label: 请求}
+  - {from: planner, to: router, kind: control}
+  - {from: router, to: subagents, kind: data}
+  - {from: router, to: tools, kind: data}
+  - {from: planner, to: context, kind: data}
+  - {from: context, to: subagents, kind: data}
+  - {from: subagents, to: tools, kind: control}
+  - {from: tools, to: permissions, kind: control}
+  - {from: tools, to: storage, kind: data}
+  - {from: context, to: storage, kind: data}
+  - {from: subagents, to: user, kind: data, label: 流式输出}

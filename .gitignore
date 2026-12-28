@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.rcp-bridge/
+*.local
+.vite/
+test-results/
+playwright-report/
+.probe/
+coverage/
+*.tsbuildinfo
+.DS_Store

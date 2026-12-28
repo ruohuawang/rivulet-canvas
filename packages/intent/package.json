@@ -1,0 +1,17 @@
+{
+  "name": "@rcp/intent",
+  "version": "0.7.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@rcp/layout": "workspace:*",
+    "@rcp/protocol": "workspace:*",
+    "@rcp/runtime": "workspace:*"
+  }
+}

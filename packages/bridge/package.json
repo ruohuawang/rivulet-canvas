@@ -1,0 +1,14 @@
+{
+  "name": "@rcp/bridge",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts", "./client": "./src/client.ts" },
+  "dependencies": {
+    "@rcp/core": "workspace:*",
+    "@rcp/protocol": "workspace:*",
+    "@rcp/runtime": "workspace:*",
+    "@rcp/components": "workspace:*",
+    "@rcp/agent-tools": "workspace:*"
+  }
+}

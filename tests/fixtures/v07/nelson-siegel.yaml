@@ -1,0 +1,31 @@
+version: 1
+title: Nelson-Siegel 收益率曲线
+layout: {direction: dashboard, columns: 4}
+controls:
+  - {id: beta0, type: slider, label: 水平 β₀, min: 0, max: 6, step: 0.05, default: 3.5}
+  - {id: beta1, type: slider, label: 斜率 β₁, min: -4, max: 4, step: 0.05, default: -2}
+  - {id: beta2, type: slider, label: 曲率 β₂, min: -4, max: 4, step: 0.05, default: -1}
+  - {id: tau, type: slider, label: 衰减 τ, min: 0.2, max: 5, step: 0.05, default: 1.5}
+compute:
+  - id: curve
+    type: sample
+    variable: t
+    expression: beta0 + beta1*(1-exp(-t/tau))/(t/tau) + beta2*((1-exp(-t/tau))/(t/tau)-exp(-t/tau))
+    domain: [0.25, 30]
+    samples: 120
+  - id: y2
+    type: expression
+    bind: {t: 2}
+    expression: beta0 + beta1*(1-exp(-t/tau))/(t/tau) + beta2*((1-exp(-t/tau))/(t/tau)-exp(-t/tau))
+  - id: y10
+    type: expression
+    bind: {t: 10}
+    expression: beta0 + beta1*(1-exp(-t/tau))/(t/tau) + beta2*((1-exp(-t/tau))/(t/tau)-exp(-t/tau))
+  - id: spread
+    type: expression
+    expression: y10 - y2
+views:
+  - {id: ns_curve, type: line_chart, label: 收益率曲线, data: curve, x: x, y: y}
+  - {id: two_year, type: metric, label: 2Y 收益率, value: y2, precision: 3, unit: '%'}
+  - {id: ten_year, type: metric, label: 10Y 收益率, value: y10, precision: 3, unit: '%'}
+  - {id: term_spread, type: metric, label: 10Y-2Y 期限利差, value: spread, precision: 3, unit: '%'}

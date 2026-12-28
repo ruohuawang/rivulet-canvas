@@ -1,0 +1,171 @@
+import { registerCanvasRoute, type CanvasConnection } from './host-route';
+import { persistDocument, loadGrants, saveGrants } from './plugin-store';
+import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { DocumentEngine } from '@rcp/core';
+import { validateDocument, type Json, type RcpDocument, type Transaction } from '@rcp/protocol';
+import { recomputeDocument } from '@rcp/runtime';
+import { getPorts } from '@rcp/components/catalog';
+import { CANVAS_TOOLS, CANVAS_TOOL_SCHEMA_VERSION, callCanvasTool, createToolContext, type ToolContext } from '@rcp/agent-tools';
+
+function workspaceUrl(base: string, id: string): string {
+  const url = new URL(base);
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('Invalid workspace URL');
+  if (!url.pathname.endsWith('/')) url.pathname += '/';
+  url.search = '';
+  url.hash = '';
+  url.searchParams.set('doc', id);
+  return url.toString();
+}
+
+export const name = 'rivulet-canvas';
+export const inject = ['tools'];
+
+interface CordisLike {
+  tools: {
+    register(definition: {
+      name: string;
+      description: string;
+      parameters: Record<string, unknown>;
+      output: { schema: Record<string, unknown>; render: (args: unknown, value: unknown) => { type: 'text'; text: string }[] };
+      execute: (args: unknown, exec: { signal?: AbortSignal; agent?: { id: string } }) => Promise<unknown>;
+    }): () => void;
+  };
+  effect?: (fn: () => (() => void)) => void;
+  inject?: (names: string[], callback: (ctx: { connection: CanvasConnection; effect: (fn: () => (() => void)) => void }) => void) => void;
+}
+
+const storeDir = process.env.RCP_STORE_DIR || path.join(os.homedir(), '.dsh', 'rivulet-canvas');
+const sessions = loadGrants();
+
+function createDiskEngine(): DocumentEngine {
+  mkdirSync(storeDir, { recursive: true });
+  const engine = new DocumentEngine({
+    validate: doc => validateDocument(doc, { getPorts }).errors,
+    recompute: doc => recomputeDocument(doc).document,
+  }, (actorId, documentId) => {
+    if (actorId === 'local-user' || actorId === 'system') return true;
+    const sessionId = actorId.startsWith('agent:') ? actorId.slice(6) : actorId;
+    const allowed = sessions.get(sessionId);
+    return Boolean(allowed?.has(documentId));
+  });
+
+  for (const file of readdirSync(storeDir).filter(f => f.endsWith('.json'))) {
+    try {
+      const doc = JSON.parse(readFileSync(path.join(storeDir, file), 'utf8')) as RcpDocument;
+      if (doc && doc.schemaVersion === '0.1.0' && doc.id) {
+        void engine.putInitial(recomputeDocument(doc).document);
+      }
+    } catch (e) {
+      console.error(`[rivulet-canvas] skipped corrupt document file ${file}:`, (e as Error).message);
+    }
+  }
+  return engine;
+}
+
+
+export function apply(ctx: CordisLike): () => void {
+  const bridgeUrl = process.env.RCP_BRIDGE_URL;
+  const bridgeToken = process.env.RCP_BRIDGE_TOKEN;
+  if (bridgeUrl && (!bridgeToken || new URL(bridgeUrl).hostname !== '127.0.0.1' || new URL(bridgeUrl).protocol !== 'http:')) throw new Error('Shared bridge requires RCP_BRIDGE_TOKEN and a 127.0.0.1 HTTP URL');
+  const engine = bridgeUrl ? null : createDiskEngine();
+  const contexts = new Map<string, ToolContext>();
+  const disposers: (() => void)[] = [];
+
+  ctx.inject?.(['connection'], web => {
+    web.effect(() => registerCanvasRoute(web.connection, engine, bridgeUrl, bridgeToken, sessions, contexts));
+  });
+  if (process.env.RCP_ENABLE_HOST_PROBE === '1') disposers.push(ctx.tools.register({
+    name: 'canvas_host_probe',
+    description: 'Verify the Rivulet Canvas native host card. Returns a counter probe without changing documents.',
+    parameters: { type: 'object', additionalProperties: false, properties: {} },
+    output: { schema: { type: 'object', properties: { probe: { type: 'boolean' } }, required: ['probe'] },
+      render: () => [{ type: 'text', text: '{"probe":true}' }] },
+    async execute() { return { probe: true }; },
+  }));
+  for (const tool of CANVAS_TOOLS) {
+    const disposer = ctx.tools.register({
+      name: tool.name,
+      description: tool.description + ' For the final user-facing answer, summarize the action briefly and refer to the rendered canvas. Never paste tool arguments, raw tool results, JSON snapshots, or internal document data into the answer unless the user explicitly requests raw data. Use a short tool name/status when mentioning a call.',
+      parameters: tool.parameters,
+      output: {
+        schema: tool.outputSchema,
+        render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
+      },
+      async execute(rawArgs, exec) {
+        const sessionId = exec.agent?.id;
+        if (!sessionId || !/^[A-Za-z0-9_-]{1,128}$/.test(sessionId)) throw new Error('A valid agent session is required');
+        let allowed = sessions.get(sessionId);
+        if (!allowed) { allowed = new Set(); sessions.set(sessionId, allowed); }
+        const requestedId = (rawArgs as { id?: unknown } | undefined)?.id;
+        if (typeof requestedId === 'string' && !allowed.has(requestedId)) throw new Error('Document is not shared with this session');
+        if (exec.signal?.aborted) throw new Error('Aborted');
+        if (bridgeUrl) {
+          const health = await fetch(new URL('/v1/health', bridgeUrl), {
+            headers: { Authorization: `Bearer ${bridgeToken}` }, signal: exec.signal,
+          });
+          const capabilities = health.ok ? await health.json() as { toolSchemaVersion?: string } : {};
+          if (capabilities.toolSchemaVersion !== CANVAS_TOOL_SCHEMA_VERSION) {
+            throw new Error('Canvas Bridge is incompatible. Stop the owned service with Stop-RivuletCanvas.cmd, run Install-RivuletCanvas.cmd again, then reopen DSH.');
+          }
+          const response = await fetch(new URL('/v1/tools', bridgeUrl), {
+            method: 'POST', signal: exec.signal,
+            headers: { Authorization: `Bearer ${bridgeToken}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: tool.name, args: rawArgs ?? {}, sessionId }),
+          });
+          if (!response.ok) throw new Error(`Canvas bridge HTTP ${response.status}`);
+          const result = await response.json() as { ok: boolean; data?: Record<string, unknown> };
+          if (result.ok && result.data && ['canvas_create', 'canvas_create_intent', 'canvas_import'].includes(tool.name) && typeof result.data.id === 'string') { allowed.add(result.data.id); saveGrants(sessions); }
+          if (result.ok && result.data) result.data.storageMode = 'shared';
+          if (result.ok && result.data && typeof result.data.id === 'string') {
+            const base = process.env.RCP_STANDALONE_URL ?? 'http://127.0.0.1:4318/';
+            result.data.workspaceUrl = workspaceUrl(base, result.data.id);
+            result.data.artifact = {
+              kind: 'rivulet.canvas', protocolVersion: '0.1.0',
+              documentId: result.data.id, revision: result.data.revision ?? 0,
+              title: result.data.title ?? 'Canvas',
+              presentation: result.data.presentation ?? 'workspace',
+              workspaceUrl: result.data.workspaceUrl,
+              summary: String(result.data.title ?? 'Canvas'),
+            };
+          }
+          return result;
+        }
+        let toolCtx = contexts.get(sessionId);
+        if (!toolCtx) {
+          toolCtx = createToolContext(engine!, sessionId, (docId) => {
+            const allow = sessions.get(sessionId);
+            return Boolean(allow?.has(docId));
+          });
+          contexts.set(sessionId, toolCtx);
+        }
+        const result = await callCanvasTool(tool.name, (rawArgs ?? {}) as Record<string, Json>, toolCtx);
+        if (result.ok && result.data && typeof result.data === 'object' && 'id' in result.data && ['canvas_create', 'canvas_create_intent', 'canvas_import'].includes(tool.name)) { allowed.add(String(result.data.id)); saveGrants(sessions); }
+        if (result.ok) {
+          const args = (rawArgs ?? {}) as Record<string, unknown>;
+          if (tool.name === 'canvas_patch' && result.data && typeof result.data === 'object' && (result.data as Record<string, unknown>).status === 'committed' && typeof args.id === 'string') persistDocument(engine!, args.id);
+          if (['canvas_create', 'canvas_create_intent', 'canvas_import'].includes(tool.name) && result.data && typeof result.data === 'object' && 'id' in result.data) persistDocument(engine!, String((result.data as Record<string, unknown>).id));
+        }
+        if (result.ok && result.data && typeof result.data === 'object' && 'id' in result.data) {
+          const data = result.data as Record<string, unknown>;
+          if (typeof data.id === 'string') {
+            data.storageMode = 'offline';
+            data.exportHint = 'Use canvas_export to export this document before importing it into a shared workspace.';
+            data.artifact = {
+              kind: 'rivulet.canvas', protocolVersion: '0.1.0', documentId: data.id,
+              revision: data.revision ?? 0, title: data.title ?? 'Canvas',
+              presentation: data.presentation ?? 'workspace', summary: String(data.title ?? 'Canvas'),
+            };
+          }
+        }
+        return result;
+      },
+    });
+    disposers.push(disposer);
+  }
+  console.info(`[rivulet-canvas] registered ${CANVAS_TOOLS.length} RCP tools (${bridgeUrl ? 'shared bridge' : `store: ${storeDir}`})`);
+  return () => { for (const d of disposers) d(); };
+}
+
+export type { Transaction };

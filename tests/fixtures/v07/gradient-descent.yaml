@@ -1,0 +1,17 @@
+version: 1
+title: 梯度下降实验
+layout: {direction: dashboard}
+controls:
+  - {id: lr, type: slider, label: 学习率, min: 0.01, max: 0.5, step: 0.01, default: 0.1}
+  - {id: x0, type: slider, label: 初始位置, min: -5, max: 5, step: 0.1, default: 2}
+  - {id: steps, type: slider, label: 迭代次数, min: 1, max: 50, step: 1, default: 10}
+compute:
+  - id: trajectory
+    type: recurrence
+    initial: x0
+    update: x - 2 * lr * x
+    iterations: steps
+views:
+  - {id: curve, type: function_plot, label: f(x)=x², expression: x^2, domain: [-5, 5], overlay: trajectory}
+  - {id: loss, type: line_chart, label: 损失曲线, data: trajectory, y: x^2}
+  - {id: final, type: metric, label: 最终损失, value: 'last(trajectory)^2'}

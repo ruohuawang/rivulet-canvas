@@ -1,0 +1,35 @@
+{
+  "name": "@rcp/standalone",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "zustand": "^5.0.5",
+    "motion": "^12.15.0",
+    "lucide-react": "^0.511.0",
+    "dompurify": "^3.2.6",
+    "@rcp/protocol": "workspace:*",
+    "@rcp/core": "workspace:*",
+    "@rcp/bridge": "workspace:*",
+    "@rcp/scene": "workspace:*",
+    "@rcp/runtime": "workspace:*",
+    "@rcp/sdk": "workspace:*",
+    "@rcp/components": "workspace:*",
+    "@rcp/renderer": "workspace:*",
+    "@rcp/editor": "workspace:*",
+    "@rcp/storage": "workspace:*",
+    "@rcp/clipboard": "workspace:*",
+    "@rcp/agent-tools": "workspace:*",
+    "@rcp/adapter-deepseek": "workspace:*",
+    "@rcp/adapter-rivulet": "workspace:*",
+    "@rcp/adapter-mcp-apps": "workspace:*",
+    "@rcp/design-system": "workspace:*",
+    "@rcp/adapter-react-flow": "workspace:*"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "name": "@rcp/cli",
+  "version": "0.5.0",
+  "private": true,
+  "type": "module",
+  "bin": { "rivulet-canvas": "./dist/cli.mjs" },
+  "dependencies": {
+    "@rcp/protocol": "workspace:*",
+    "@rcp/components": "workspace:*",
+    "@rcp/clipboard": "workspace:*",
+    "@rcp/agent-tools": "workspace:*",
+    "@rcp/bridge": "workspace:*",
+    "ajv": "^8.17.1"
+  }
+}

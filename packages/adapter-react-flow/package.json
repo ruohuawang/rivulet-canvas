@@ -1,0 +1,13 @@
+{
+  "name": "@rcp/adapter-react-flow",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "dependencies": {
+    "@rcp/protocol": "workspace:*",
+    "@rcp/scene": "workspace:*",
+    "@xyflow/react": "^12.8.0",
+    "react": "^19.1.0"
+  }
+}

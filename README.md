@@ -1,2 +1,72 @@
-# rivulet-canvas
-Rivulet Canvas interactive canvas workspace
+# Rivulet Canvas
+
+Rivulet Canvas 是一个本地运行的交互画布。你可以在 DeepSeek Harness 的对话中生成图表、流程图和参数实验，拖动控件观察结果，也可以打开独立画布继续查看和编辑。
+
+## 看看它能做什么
+
+以下截图来自 DSH 默认工作区生成的画布，展示的是实际运行中的独立画布界面。
+
+### 国债收益率期限结构
+
+用 Nelson–Siegel 模型观察不同期限的假设收益率。调整斜率和衰减参数，图表与 2 年期、10 年期收益率及利差会随之更新。这里使用模型假设值，便于理解曲线形态。
+
+![国债收益率期限结构画布](docs/examples/treasury.jpg)
+
+### 梯度下降实验
+
+在二次损失函数上调整学习率、初始位置和迭代次数，观察收敛与震荡。截图中的学习率为 0.1，最终损失约为 0.046。
+
+![梯度下降实验画布](docs/examples/gradient.jpg)
+
+### 电商订单履约
+
+从支付确认到仓库拣货和物流发货，用连线呈现订单的处理顺序。节点可以继续编辑，适合在讨论流程时补充环节。
+
+![电商订单履约流程画布](docs/examples/orders.jpg)
+
+## Windows 安装
+
+1. 准备 Node.js 20.19 或更高版本和 DeepSeek Harness。打开 PowerShell，分别运行 `node --version`、`npm --version` 和 `dsh --version`，确认命令可用。
+2. 打开 [Verify canvas 构建列表](https://github.com/ruohuawang/rivulet-canvas/actions/workflows/verify.yml)，选择最近一次成功的运行。在 Artifacts 下载 `rivulet-canvas-v0.9.7`。
+3. 将下载的 ZIP 全部解压到固定目录。找到 `Install-RivuletCanvas.cmd` 和 `README-安装使用.md`。请保留发行目录里的全部文件。
+4. 关闭旧的 DSH Web 窗口，双击 `Install-RivuletCanvas.cmd` 安装插件。安装完成后运行 `Open-Host-RivuletCanvas.cmd`，打开加载画布插件的 DSH Web。
+
+如果安装窗口很快关闭，可以在解压目录打开 PowerShell，运行 `node .\install.mjs .` 查看错误。更多说明见 [安装使用指南](docs/安装使用.md)。
+
+## 在对话里使用
+
+打开 DSH Web，选择工作区，在输入框描述你想观察的内容。可以从下面的提示词开始。
+
+**收益率曲线**
+
+> 使用 Rivulet Canvas 创建 Nelson–Siegel 假设收益率曲线，在对话中展示。保留水平、斜率、曲率和衰减滑块，显示 2 年期、10 年期收益率及利差。
+
+**梯度下降**
+
+> 使用 Rivulet Canvas 的 gradient_descent 配方，在对话中展示梯度下降实验。调整学习率时，让我看到迭代轨迹和最终损失。
+
+**订单流程**
+
+> 用 Rivulet Canvas 画一个电商订单履约流程。从订单支付到仓库拣货，再到物流发货。每一步写上对应的处理事项，在对话中展示画布。
+
+画布出现后可以拖动滑块。点击「展开」可进入独立画布，点击「基于画布提问」可将当前状态加入下一轮提问。需要分享时，「复制画布」提供本机链接，「复制便携链接」可传递当前快照。便携链接包含画布内容，发送前请检查其中的信息。
+
+## 从源码构建
+
+需要 Node.js 20.19 或更高版本，以及 Corepack。
+
+```bash
+corepack enable
+corepack pnpm install --frozen-lockfile
+corepack pnpm test
+corepack pnpm build:distribution
+corepack pnpm package:distribution
+```
+
+发行目录位于 `dist/rivulet-canvas/`。源码构建无需访问私有设计资料。维护者可以按需初始化 `design-lab` 子模块，访问权限由私有仓库单独控制。
+
+项目提供 CLI、MCP 服务和 Agent Skill，适用于支持这些接口的宿主。更多用法见 [快速上手](docs/USER_QUICKSTART.md)。
+
+## 许可证
+
+项目许可证见 [LICENSE](LICENSE)，第三方依赖声明见 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)。

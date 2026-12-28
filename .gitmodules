@@ -1,0 +1,3 @@
+[submodule "design-lab"]
+	path = design-lab
+	url = https://github.com/ruohuawang/rivulet-canvas-design-lab.git
