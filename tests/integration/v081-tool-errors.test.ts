@@ -33,6 +33,23 @@ describe('zero-shot canvas intent guidance', () => {
     expect(result.error?.code).toBe('INVALID_ARGS');
   });
 
+  it('returns JSON-safe diagnostics for incomplete intents', async () => {
+    const result = await callCanvasTool('canvas_create_intent', {
+      intent: 'title: Incomplete', presentation: 'inline',
+    }, createToolContext(new DocumentEngine()));
+    expect(result.ok).toBe(false);
+    expect(result.error?.code).toBe('INTENT_VERSION');
+    expect(result).toEqual(JSON.parse(JSON.stringify(result)));
+  });
+
+  it('rejects an empty canvas intent', async () => {
+    const result = await callCanvasTool('canvas_create_intent', {
+      intent: { version: 1, title: 'Empty' }, presentation: 'inline',
+    }, createToolContext(new DocumentEngine()));
+    expect(result.error?.code).toBe('INTENT_EMPTY_CONTENT');
+    expect(result).toEqual(JSON.parse(JSON.stringify(result)));
+  });
+
   it('requires intent and does not advertise recipes', async () => {
     const result = await callCanvasTool('canvas_create_intent', {
       recipe: 'unknown', scenario: 'baseline',

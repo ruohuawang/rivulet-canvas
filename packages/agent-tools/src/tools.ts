@@ -250,13 +250,13 @@ export const CANVAS_TOOLS: CanvasTool[] = [
   },
   {
     name: 'canvas_create_intent',
-    description: 'Create an interactive canvas from the current user request. Generate the intent directly in the intent field, including the requested title, diagram nodes and edges or dashboard controls, computations and views. Use presentation inline for the conversation. Label assumptions. Do not search for local examples, drafts or templates, and do not read guessed paths. After success, summarize briefly; the host renders the artifact. Use validation diagnostics to repair the intent if needed.' ,
+    description: 'Create the complete requested canvas in one call. intent is a YAML/JSON string or object with version: 1, title, and content. Diagrams use layout.direction (LR or TB), nodes (id, label, description), edges (from, to). Interactive dashboards use layout.direction dashboard, controls (id, type, min, max, step, default), compute (id, type expression, expression), and views (id, type metric with value, function_plot with expression, or line_chart with data and y). Use unique IDs and reference them in expressions. Include all requested controls and views. Set presentation inline for conversation display. Generate directly from the request. Do not search files or launch browsers to verify rendering. On validation failure repair the reported paths and retry once. On success the host renders the canvas; summarize briefly and stop.',
     parameters: {
       type: 'object', additionalProperties: false, required: ['intent'],
       properties: {
         title: { type: 'string', minLength: 1, maxLength: 512, description: 'Optional document title override' },
         labels: { type: 'object', additionalProperties: { type: 'string', minLength: 1, maxLength: 256 }, description: 'Optional labels keyed by control or view id' },
-        intent: { type: ['string', 'object'], description: 'Intent DSL YAML or JSON text (or object)' },
+        intent: { type: ['string', 'object'], description: 'Complete version 1 intent as YAML, JSON text, or object. Include version, title, and nodes or controls/views. Supply the actual requested content in this call.' },
         presentation: { enum: ['inline', 'workspace'], description: 'Suggested presentation; user preference always wins' },
       },
     },
@@ -285,6 +285,9 @@ export const CANVAS_TOOLS: CanvasTool[] = [
           throw new CanvasToolError(e.code, e.message, false, { diagnostics: e.diagnostics as unknown as Json });
         }
         throw e;
+      }
+      if (compiled.stats.nodeCount === 0) {
+        throw new CanvasToolError('INTENT_EMPTY_CONTENT', 'Include the requested nodes or dashboard controls and views in the intent.', false);
       }
       const doc = compiled.document;
       const existing = ctx.engine.readSync(doc.id);

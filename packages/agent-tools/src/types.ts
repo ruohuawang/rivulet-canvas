@@ -15,7 +15,7 @@ export class CanvasToolError extends Error {
     this.name = 'CanvasToolError';
   }
   toJSON(): ToolErrorShape {
-    return { code: this.code, message: this.message, retryable: this.retryable, details: this.details };
+    return { code: this.code, message: this.message, retryable: this.retryable, ...(this.details !== undefined ? { details: this.details } : {}) };
   }
 }
 

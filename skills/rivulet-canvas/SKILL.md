@@ -9,7 +9,7 @@ description: Create, edit and inspect interactive Rivulet Canvas documents direc
 
 For a new canvas, construct an intent from the user's description and call canvas_create_intent with the intent field. Set presentation to inline when the user wants the canvas in the conversation. Include the requested labels, controls, computations and views in the first call. Label assumptions clearly when data is missing.
 
-Generate the intent directly. Do not look for local example documents, drafts, recipes or source files. Do not read guessed file paths or run shell commands to discover a template. After successful creation, summarize the result briefly. The host renders the canvas from the returned artifact.
+Generate the intent directly. Do not look for local example documents, drafts, recipes or source files. Do not read guessed file paths or run shell commands to discover a template. After successful creation, summarize the result briefly and finish. The host renders the canvas from the returned artifact. Do not read the newly created document, open a browser, take screenshots or inspect the host UI to verify rendering unless the user explicitly requests verification.
 
 Use version 1 of the intent DSL. Supply a title, layout and the nodes and edges for diagrams. For interactive dashboards supply controls, compute and views with unique IDs and references to those IDs. The compiler handles layout. If validation fails, repair the reported paths using the diagnostics and retry once.
 

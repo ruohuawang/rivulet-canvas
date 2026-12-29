@@ -131,7 +131,7 @@ export function apply(ctx: CordisLike): () => void {
               summary: String(result.data.title ?? 'Canvas'),
             };
           }
-          return result;
+          return JSON.parse(JSON.stringify(result));
         }
         let toolCtx = contexts.get(sessionId);
         if (!toolCtx) {
@@ -160,7 +160,8 @@ export function apply(ctx: CordisLike): () => void {
             };
           }
         }
-        return result;
+        // DSH requires lossless JSON values, including on validation errors.
+        return JSON.parse(JSON.stringify(result));
       },
     });
     disposers.push(disposer);
