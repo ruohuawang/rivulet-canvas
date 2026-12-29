@@ -11,6 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = process.cwd();
+const { version: releaseVersion } = JSON.parse(readFileSync(path.join(root, 'release.json'), 'utf8'));
 const dist = path.join(root, 'dist', 'rivulet-canvas');
 const cli = path.join(dist, 'cli.mjs');
 const mcp = path.join(dist, 'mcp.mjs');
@@ -36,7 +37,7 @@ try {
   const start = parse(cliCall(['start', '--bridge-port', String(bridgePort), '--workspace-port', String(workspacePort)]));
   summary.steps.push('start');
   const doctor = parse(cliCall(['doctor', '--json']));
-  if (doctor.version !== '1.0.2' || !doctor.capabilities?.intentCompiler || !doctor.bridge?.reachable) throw new Error('doctor report invalid');
+  if (doctor.version !== releaseVersion || !doctor.capabilities?.intentCompiler || !doctor.bridge?.reachable) throw new Error('doctor report invalid');
   const tokenValue = readFileSync(path.join(dataDir, 'bridge-store', 'token'), 'utf8').trim();
   if (JSON.stringify(doctor).includes(tokenValue)) throw new Error('doctor leaked the bridge token');
   summary.steps.push('doctor');
@@ -61,7 +62,7 @@ try {
   // Skill wrapper: distribution-relative discovery and standalone install via RCP_CLI_PATH.
   const skillWrapper = path.join(dist, 'skills', 'rivulet-canvas', 'scripts', 'canvas.mjs');
   const wrapperDoctor = spawnSync(process.execPath, [skillWrapper, 'doctor', '--json'], { cwd: tmpdir(), env, encoding: 'utf8', timeout: 60000 });
-  if (wrapperDoctor.status !== 0 || parse(wrapperDoctor.stdout.trim()).version !== '1.0.2') throw new Error(`Skill wrapper (distribution) doctor failed: ${wrapperDoctor.stderr || wrapperDoctor.stdout}`);
+  if (wrapperDoctor.status !== 0 || parse(wrapperDoctor.stdout.trim()).version !== releaseVersion) throw new Error(`Skill wrapper (distribution) doctor failed: ${wrapperDoctor.stderr || wrapperDoctor.stdout}`);
   const wrapperCreated = spawnSync(process.execPath, [skillWrapper, 'create-intent', '--stdin'], { cwd: tmpdir(), env, input: intentYaml, encoding: 'utf8', timeout: 60000 });
   const wrapperDoc = parse(wrapperCreated.stdout.trim());
   if (wrapperCreated.status !== 0 || !wrapperDoc.id || !wrapperDoc.workspaceUrl) throw new Error(`Skill wrapper create-intent failed: ${wrapperCreated.stderr || wrapperCreated.stdout}`);
@@ -71,7 +72,7 @@ try {
   const standaloneDoctor = spawnSync(process.execPath, [path.join(standaloneSkill, 'canvas.mjs'), 'doctor', '--json'], {
     cwd: tmpdir(), env: { ...env, RCP_CLI_PATH: cli }, encoding: 'utf8', timeout: 60000,
   });
-  if (standaloneDoctor.status !== 0 || parse(standaloneDoctor.stdout.trim()).version !== '1.0.2') throw new Error(`Skill wrapper (standalone RCP_CLI_PATH) doctor failed: ${standaloneDoctor.stderr || standaloneDoctor.stdout}`);
+  if (standaloneDoctor.status !== 0 || parse(standaloneDoctor.stdout.trim()).version !== releaseVersion) throw new Error(`Skill wrapper (standalone RCP_CLI_PATH) doctor failed: ${standaloneDoctor.stderr || standaloneDoctor.stdout}`);
   summary.steps.push('skill-wrapper');
 
   const created = parse(cliCall(['create', '--file', template]));

@@ -18,6 +18,7 @@ export function VegaChart({ type, props, dark }: Props) {
     const data = Array.isArray(props.data) ? props.data as Record<string, Json>[] : [];
     const markType = type === 'display.line' ? 'line' : type === 'display.scatter' ? 'point' : 'bar';
     const xField = typeof props.x === 'string' ? props.x : 'x';
+    const categorical = Array.isArray(props.categoryLabels);
     const yField = typeof props.y === 'string' ? props.y : 'y';
     const unit = typeof props.unit === 'string' ? props.unit : '';
     const color = typeof props.color === 'string' && /^#[0-9a-fA-F]{3,8}$|^(var\(--rc-)/.test(props.color) ? props.color : (dark ? '#A4C7B7' : '#5A8A77');
@@ -38,7 +39,7 @@ export function VegaChart({ type, props, dark }: Props) {
           ? { type: 'point', color, size: typeof props.size === 'number' ? props.size : 48, filled: true }
           : { type: 'bar', color, cornerRadiusEnd: 3 },
       encoding: {
-        x: { field: xField, type: 'quantitative', ...(xDomain ? { scale: { domain: xDomain } } : {}), axis: { title: xField, labelColor: axisColor, titleColor: axisColor, gridColor, tickColor: gridColor, domainColor: gridColor, labelFontSize: 10, titleFontSize: 11 } },
+        x: { field: xField, type: categorical ? 'nominal' : 'quantitative', ...(categorical ? { sort: null } : xDomain ? { scale: { domain: xDomain } } : {}), axis: { title: xField, labelColor: axisColor, titleColor: axisColor, gridColor, tickColor: gridColor, domainColor: gridColor, labelFontSize: 10, titleFontSize: 11 } },
         y: { field: yField, type: 'quantitative', ...(yDomain ? { scale: { domain: yDomain } } : {}), axis: { title: unit ? `${yField} (${unit})` : yField, labelColor: axisColor, titleColor: axisColor, gridColor, tickColor: gridColor, domainColor: gridColor, labelFontSize: 10, titleFontSize: 11 } },
       },
       config: { background: 'transparent', view: { stroke: null }, axis: { gridDash: [3, 3] } },

@@ -24,6 +24,8 @@ https://github.com/ruohuawang/rivulet-canvas.git#path:/packages/adapter-deepseek
 
 拖动参数滑块可以观察曲线形状的变化。截图使用模型假设值，适合探索期限结构的变化规律。
 
+从 1.0.4 开始，画布可以按顺序组合文字、数学公式和矢量示意图。图中可使用曲线、箭头、文字以及曲面网格。查看[组合图形指南](docs/COMPOSING-DIAGRAMS.md)和[权重空间映射示例](examples/conceptual-weight-function.intent.json)。
+
 ## 看看它能做什么
 
 以下截图展示独立画布中的更多示例，可以打开工作区继续调整和编辑。
@@ -49,7 +51,7 @@ https://github.com/ruohuawang/rivulet-canvas.git#path:/packages/adapter-deepseek
 ## Windows 安装
 
 1. 准备 Node.js 20.19 或更高版本和 DeepSeek Harness。打开 PowerShell，分别运行 `node --version`、`npm --version` 和 `dsh --version`，确认命令可用。
-2. 打开 [Verify canvas 构建列表](https://github.com/ruohuawang/rivulet-canvas/actions/workflows/verify.yml)，选择最近一次成功的运行。在 Artifacts 下载 `rivulet-canvas-v1.0.2`。
+2. 打开 [Verify canvas 构建列表](https://github.com/ruohuawang/rivulet-canvas/actions/workflows/verify.yml)，选择最近一次成功的运行。在 Artifacts 下载 `rivulet-canvas-v1.0.4`。
 3. 将下载的 ZIP 全部解压到固定目录。找到 `Install-RivuletCanvas.cmd` 和 `README-安装使用.md`。请保留发行目录里的全部文件。
 4. 关闭旧的 DSH Web 窗口，双击 `Install-RivuletCanvas.cmd` 安装插件。安装完成后运行 `Open-Host-RivuletCanvas.cmd`，打开加载画布插件的 DSH Web。
 
@@ -77,7 +79,7 @@ https://github.com/ruohuawang/rivulet-canvas.git#path:/packages/adapter-deepseek
 
 > 用 Rivulet Canvas 画一个电商订单履约流程。从订单支付到仓库拣货，再到物流发货。每一步写上对应的处理事项，在对话中展示画布。
 
-画布出现后可以拖动滑块。点击「展开」可进入独立画布，点击「基于画布提问」可将当前状态加入下一轮提问。需要分享时，「复制画布」提供本机链接，「复制便携链接」可传递当前快照。便携链接包含画布内容，发送前请检查其中的信息。
+画布出现后可以拖动滑块。点击「独立画布」可进入工作区。需要分享时可以复制画布链接。便携链接包含画布内容，发送前请检查其中的信息。
 
 ## 从源码构建
 

@@ -30,7 +30,7 @@ describe('zero-shot canvas intent guidance', () => {
     const result = await callCanvasTool('canvas_create_intent', {
       intent, labels: { missing: 'Unknown' },
     }, createToolContext(new DocumentEngine()));
-    expect(result.error?.code).toBe('INVALID_ARGS');
+    expect(result.error?.code).toBe('UNKNOWN_LABEL_ID');
   });
 
   it('returns JSON-safe diagnostics for incomplete intents', async () => {

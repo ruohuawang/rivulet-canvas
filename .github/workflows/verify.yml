@@ -31,7 +31,7 @@ jobs:
       - run: node scripts/verify-distribution-archive.mjs
       - uses: actions/upload-artifact@v4
         with:
-          name: rivulet-canvas-v1.0.2
+          name: rivulet-canvas-v1.0.4
           path: dist/rivulet-canvas/
           include-hidden-files: true
           if-no-files-found: error

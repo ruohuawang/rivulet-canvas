@@ -1,4 +1,4 @@
-import type { Json, RcpDocument, Variable, Computation } from '@rcp/protocol';
+import type { Json, RcpDocument, Variable, Computation, VectorScene } from '@rcp/protocol';
 import type { Diagnostic, MeasureSpec, Size } from '@rcp/layout';
 
 export type IntentTheme = 'mist' | 'paper' | 'midnight' | 'blueprint';
@@ -126,7 +126,31 @@ export interface IntentMetricView {
   group?: string;
 }
 
-export type IntentView = IntentFunctionPlotView | IntentLineChartView | IntentMetricView;
+/** Plot named categories against scalar expressions, in their supplied order. */
+export interface IntentCategoryChartView {
+  id: string;
+  type: 'category_chart';
+  label?: string;
+  labels: string[];
+  values: string[];
+  group?: string;
+}
+
+export interface IntentVectorView {
+  id: string;
+  type: 'vector_diagram';
+  label?: string;
+  group?: string;
+  scene: VectorScene;
+}
+export interface IntentTextView {
+  id: string;
+  type: 'text_block' | 'math_block';
+  label?: string;
+  group?: string;
+  text: string;
+}
+export type IntentView = IntentFunctionPlotView | IntentLineChartView | IntentMetricView | IntentCategoryChartView | IntentVectorView | IntentTextView;
 
 export interface IntentDocumentV1 {
   version: 1;

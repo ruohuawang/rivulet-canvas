@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import path from 'node:path';
 import { unzipSync } from 'fflate';
 
-const archive = unzipSync(readFileSync(process.argv[2] ?? 'dist/rivulet-canvas-v1.0.2.zip'));
+const { version } = JSON.parse(readFileSync('release.json', 'utf8'));
+const archive = unzipSync(readFileSync(process.argv[2] ?? path.join('dist', `rivulet-canvas-v${version}.zip`)));
 for (const name of ['Install-RivuletCanvas.cmd', 'Open-Host-RivuletCanvas.cmd', 'README-安装使用.md', 'SHA256SUMS.txt']) {
   if (!archive[name]) throw new Error('Archive root missing ' + name);
 }

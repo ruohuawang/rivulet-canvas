@@ -5,6 +5,7 @@ import {
   type Diagnostic, type LayoutNode, type MeasureSpec, type Size,
 } from '@rcp/layout';
 import { parseIntentInput } from './parse';
+import { normalizeIntent } from './normalize';
 import { validateIntent, type NormalizedIntent } from './validate';
 import { lowerDynamics } from './dynamics';
 import {
@@ -75,7 +76,7 @@ export async function compileIntent(input: unknown, options: CompileOptions = {}
   const totalStart = Date.now();
   const limits = options.limits ?? {};
   const { value, bytes } = parseIntentInput(input, limits);
-  const intent: NormalizedIntent = validateIntent(value, limits);
+  const intent: NormalizedIntent = validateIntent(normalizeIntent(value), limits);
 
   if (options.documentId !== undefined && !ID_PATTERN.test(options.documentId)) {
     throw new IntentError(`Invalid documentId "${options.documentId}"`, [toDiagnostic('INVALID_DOCUMENT_ID', '/documentId', `documentId must match ${ID_PATTERN.source}`)]);

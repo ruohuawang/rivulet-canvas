@@ -142,7 +142,7 @@ export function InlineCanvasView({ snapshot, live, artifact, hostCapabilities, o
   }
   const parts = useMemo(() => {
     const all = Object.values(doc.nodes).filter(n => !n.hidden).sort((a, b) => a.z - b.z || a.transform.y - b.transform.y);
-    if (!all.some(n => n.type === 'rich.document') && all.some(n => n.type === 'control.slider') && all.some(n => n.type === 'display.line')) {
+    if (!all.some(n => ['rich.document', 'rich.markdown', 'rich.latex', 'diagram.vector'].includes(n.type)) && all.some(n => n.type === 'control.slider') && all.some(n => n.type === 'display.line')) {
       const rank = (n: RcpNode) => n.type.startsWith('control.') ? 2 : n.type === 'display.metric' ? 3 : 1;
       all.sort((a, b) => rank(a) - rank(b));
     }

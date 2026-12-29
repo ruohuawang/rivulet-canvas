@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getStroke } from 'perfect-freehand';
-import type { Json, RcpNode, Variable } from '@rcp/protocol';
+import type { Json, RcpNode, Variable, VectorScene } from '@rcp/protocol';
+import { VectorDiagram } from './VectorDiagram';
 import { evaluateAst, parseExpression } from '@rcp/runtime';
 import { mulberry32 } from '@rcp/runtime';
 import { getComponent, getDefaultProps, validateNodeProps } from './registry';
@@ -33,6 +34,10 @@ export function resolveNodeProps(node: RcpNode, variables: Record<string, Variab
     const val = variables[root].value;
     if (field && Array.isArray(val)) props[propName] = field === 'x' ? val[0] : field === 'y' ? val[1] : val;
     else props[propName] = val;
+  }
+  if (node.type === 'display.line' && Array.isArray(props.categoryLabels) && Array.isArray(props.data)) {
+    const labels = props.categoryLabels;
+    props.data = props.data.map((value, index) => ({ x: String(labels[index] ?? index), y: value }));
   }
   return props;
 }
@@ -350,6 +355,7 @@ export function NodeRenderer(ctx: NodeRenderContext) {
   }
 
   switch (type) {
+    case 'diagram.vector': return <VectorDiagram scene={p.scene as unknown as VectorScene} label={String(p.label ?? 'Vector diagram')} />;
     case 'primitive.rect': {
       const description = typeof p.description === 'string' ? p.description : '';
       return <div data-rcp-card="true" style={{ width: '100%', height: '100%', background: String(p.fill ?? 'var(--rc-surface)'), border: `${Number(p.strokeWidth ?? 1.5)}px solid ${String(p.stroke ?? 'var(--rc-organic)')}`, borderRadius: Number(p.radius ?? 12), opacity: Number(p.opacity ?? 1), boxSizing: 'border-box', display: 'flex', flexDirection: 'column', overflow: 'hidden', padding: 14 }}>

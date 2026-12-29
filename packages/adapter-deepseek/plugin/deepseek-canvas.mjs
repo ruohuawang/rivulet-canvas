@@ -734,38 +734,38 @@ function requireCodegen() {
       }
     }
     class ParentNode extends Node2 {
-      constructor(nodes = []) {
+      constructor(nodes2 = []) {
         super();
-        this.nodes = nodes;
+        this.nodes = nodes2;
       }
       render(opts) {
         return this.nodes.reduce((code2, n) => code2 + n.render(opts), "");
       }
       optimizeNodes() {
-        const { nodes } = this;
-        let i = nodes.length;
+        const { nodes: nodes2 } = this;
+        let i = nodes2.length;
         while (i--) {
-          const n = nodes[i].optimizeNodes();
+          const n = nodes2[i].optimizeNodes();
           if (Array.isArray(n))
-            nodes.splice(i, 1, ...n);
+            nodes2.splice(i, 1, ...n);
           else if (n)
-            nodes[i] = n;
+            nodes2[i] = n;
           else
-            nodes.splice(i, 1);
+            nodes2.splice(i, 1);
         }
-        return nodes.length > 0 ? this : void 0;
+        return nodes2.length > 0 ? this : void 0;
       }
       optimizeNames(names2, constants) {
-        const { nodes } = this;
-        let i = nodes.length;
+        const { nodes: nodes2 } = this;
+        let i = nodes2.length;
         while (i--) {
-          const n = nodes[i];
+          const n = nodes2[i];
           if (n.optimizeNames(names2, constants))
             continue;
           subtractNames(names2, n.names);
-          nodes.splice(i, 1);
+          nodes2.splice(i, 1);
         }
-        return nodes.length > 0 ? this : void 0;
+        return nodes2.length > 0 ? this : void 0;
       }
       get names() {
         return this.nodes.reduce((names2, n) => addNames(names2, n.names), {});
@@ -782,8 +782,8 @@ function requireCodegen() {
     }
     Else.kind = "else";
     class If extends BlockNode {
-      constructor(condition, nodes) {
-        super(nodes);
+      constructor(condition, nodes2) {
+        super(nodes2);
         this.condition = condition;
       }
       render(opts) {
@@ -1676,15 +1676,15 @@ function requireRules() {
   }
   rules.isJSONType = isJSONType;
   function getRules() {
-    const groups = {
+    const groups2 = {
       number: { type: "number", rules: [] },
       string: { type: "string", rules: [] },
       array: { type: "array", rules: [] },
       object: { type: "object", rules: [] }
     };
     return {
-      types: { ...groups, integer: true, boolean: true, null: true },
-      rules: [{ rules: [] }, groups.number, groups.string, groups.array, groups.object],
+      types: { ...groups2, integer: true, boolean: true, null: true },
+      rules: [{ rules: [] }, groups2.number, groups2.string, groups2.array, groups2.object],
       post: { rules: [] },
       all: {},
       keywords: {}
@@ -5126,20 +5126,20 @@ function requireCore$1() {
 }
 var draft2020 = {};
 var core = {};
-var id = {};
+var id$1 = {};
 var hasRequiredId;
 function requireId() {
-  if (hasRequiredId) return id;
+  if (hasRequiredId) return id$1;
   hasRequiredId = 1;
-  Object.defineProperty(id, "__esModule", { value: true });
+  Object.defineProperty(id$1, "__esModule", { value: true });
   const def2 = {
     keyword: "id",
     code() {
       throw new Error('NOT SUPPORTED: keyword "id", use "$id" for schema ID');
     }
   };
-  id.default = def2;
-  return id;
+  id$1.default = def2;
+  return id$1;
 }
 var ref = {};
 var hasRequiredRef;
@@ -5337,8 +5337,8 @@ function requireMultipleOf() {
       const { gen, data, schemaCode, it } = cxt;
       const prec = it.opts.multipleOfPrecision;
       const res = gen.let("res");
-      const invalid = prec ? (0, codegen_1._)`Math.abs(Math.round(${res}) - ${res}) > 1e-${prec}` : (0, codegen_1._)`${res} !== parseInt(${res})`;
-      cxt.fail$data((0, codegen_1._)`(${schemaCode} === 0 || (${res} = ${data}/${schemaCode}, ${invalid}))`);
+      const invalid2 = prec ? (0, codegen_1._)`Math.abs(Math.round(${res}) - ${res}) > 1e-${prec}` : (0, codegen_1._)`${res} !== parseInt(${res})`;
+      cxt.fail$data((0, codegen_1._)`(${schemaCode} === 0 || (${res} = ${data}/${schemaCode}, ${invalid2}))`);
     }
   };
   multipleOf.default = def2;
@@ -8339,22 +8339,22 @@ function requireAlias() {
     resolve(doc, ctx) {
       if ((ctx == null ? void 0 : ctx.maxAliasCount) === 0)
         throw new ReferenceError("Alias resolution is disabled");
-      let nodes;
+      let nodes2;
       if (ctx == null ? void 0 : ctx.aliasResolveCache) {
-        nodes = ctx.aliasResolveCache;
+        nodes2 = ctx.aliasResolveCache;
       } else {
-        nodes = [];
+        nodes2 = [];
         visit2.visit(doc, {
           Node: (_key, node) => {
             if (identity2.isAlias(node) || identity2.hasAnchor(node))
-              nodes.push(node);
+              nodes2.push(node);
           }
         });
         if (ctx)
-          ctx.aliasResolveCache = nodes;
+          ctx.aliasResolveCache = nodes2;
       }
       let found = void 0;
-      for (const node of nodes) {
+      for (const node of nodes2) {
         if (node === this)
           break;
         if (node.anchor === this.source)
@@ -12165,13 +12165,13 @@ function requireResolveBlockScalar() {
   if (hasRequiredResolveBlockScalar) return resolveBlockScalar;
   hasRequiredResolveBlockScalar = 1;
   var Scalar2 = requireScalar();
-  function resolveBlockScalar$1(ctx, scalar, onError) {
-    const start = scalar.offset;
-    const header = parseBlockScalarHeader(scalar, ctx.options.strict, onError);
+  function resolveBlockScalar$1(ctx, scalar2, onError) {
+    const start = scalar2.offset;
+    const header = parseBlockScalarHeader(scalar2, ctx.options.strict, onError);
     if (!header)
       return { value: "", type: null, comment: "", range: [start, start, start] };
     const type2 = header.mode === ">" ? Scalar2.Scalar.BLOCK_FOLDED : Scalar2.Scalar.BLOCK_LITERAL;
-    const lines = scalar.source ? splitLines(scalar.source) : [];
+    const lines = scalar2.source ? splitLines(scalar2.source) : [];
     let chompStart = lines.length;
     for (let i = lines.length - 1; i >= 0; --i) {
       const content = lines[i][1];
@@ -12183,12 +12183,12 @@ function requireResolveBlockScalar() {
     if (chompStart === 0) {
       const value2 = header.chomp === "+" && lines.length > 0 ? "\n".repeat(Math.max(1, lines.length - 1)) : "";
       let end2 = start + header.length;
-      if (scalar.source)
-        end2 += scalar.source.length;
+      if (scalar2.source)
+        end2 += scalar2.source.length;
       return { value: value2, type: type2, comment: header.comment, range: [start, end2, end2] };
     }
-    let trimIndent = scalar.indent + header.indent;
-    let offset = scalar.offset + header.length;
+    let trimIndent = scalar2.indent + header.indent;
+    let offset = scalar2.offset + header.length;
     let contentStart = 0;
     for (let i = 0; i < chompStart; ++i) {
       const [indent, content] = lines[i];
@@ -12266,7 +12266,7 @@ function requireResolveBlockScalar() {
       default:
         value += "\n";
     }
-    const end = start + header.length + scalar.source.length;
+    const end = start + header.length + scalar2.source.length;
     return { value, type: type2, comment: header.comment, range: [start, end, end] };
   }
   function parseBlockScalarHeader({ offset, props }, strict, onError) {
@@ -12349,8 +12349,8 @@ function requireResolveFlowScalar() {
   hasRequiredResolveFlowScalar = 1;
   var Scalar2 = requireScalar();
   var resolveEnd2 = requireResolveEnd();
-  function resolveFlowScalar$1(scalar, strict, onError) {
-    const { offset, type: type2, source, end } = scalar;
+  function resolveFlowScalar$1(scalar2, strict, onError) {
+    const { offset, type: type2, source, end } = scalar2;
     let _type;
     let value;
     const _onError = (rel, code2, msg) => onError(offset + rel, code2, msg);
@@ -12369,7 +12369,7 @@ function requireResolveFlowScalar() {
         break;
       /* istanbul ignore next should not happen */
       default:
-        onError(scalar, "UNEXPECTED_TOKEN", `Expected a flow scalar value, but found: ${type2}`);
+        onError(scalar2, "UNEXPECTED_TOKEN", `Expected a flow scalar value, but found: ${type2}`);
         return {
           value: "",
           type: null,
@@ -12583,26 +12583,26 @@ function requireComposeScalar() {
       tag = findScalarTagByTest(ctx, value, token, onError);
     else
       tag = ctx.schema[identity2.SCALAR];
-    let scalar;
+    let scalar2;
     try {
       const res = tag.resolve(value, (msg) => onError(tagToken ?? token, "TAG_RESOLVE_FAILED", msg), ctx.options);
-      scalar = identity2.isScalar(res) ? res : new Scalar2.Scalar(res);
+      scalar2 = identity2.isScalar(res) ? res : new Scalar2.Scalar(res);
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
       onError(tagToken ?? token, "TAG_RESOLVE_FAILED", msg);
-      scalar = new Scalar2.Scalar(value);
+      scalar2 = new Scalar2.Scalar(value);
     }
-    scalar.range = range;
-    scalar.source = value;
+    scalar2.range = range;
+    scalar2.source = value;
     if (type2)
-      scalar.type = type2;
+      scalar2.type = type2;
     if (tagName)
-      scalar.tag = tagName;
+      scalar2.tag = tagName;
     if (tag.format)
-      scalar.format = tag.format;
+      scalar2.format = tag.format;
     if (comment)
-      scalar.comment = comment;
-    return scalar;
+      scalar2.comment = comment;
+    return scalar2;
   }
   function findScalarTagByName(schema2, value, tagName, tagToken, onError) {
     var _a2;
@@ -14073,15 +14073,15 @@ function requireParser() {
   var node_process = require$$0$1;
   var cst2 = requireCst();
   var lexer2 = requireLexer();
-  function includesToken(list, type2) {
-    for (let i = 0; i < list.length; ++i)
-      if (list[i].type === type2)
+  function includesToken(list2, type2) {
+    for (let i = 0; i < list2.length; ++i)
+      if (list2[i].type === type2)
         return true;
     return false;
   }
-  function findNonEmptyIndex(list) {
-    for (let i = 0; i < list.length; ++i) {
-      switch (list[i].type) {
+  function findNonEmptyIndex(list2) {
+    for (let i = 0; i < list2.length; ++i) {
+      switch (list2[i].type) {
         case "space":
         case "comment":
         case "newline":
@@ -14436,37 +14436,37 @@ function requireParser() {
         };
       }
     }
-    *scalar(scalar) {
+    *scalar(scalar2) {
       if (this.type === "map-value-ind") {
         const prev = getPrevProps(this.peek(2));
         const start = getFirstKeyStartProps(prev);
         let sep;
-        if (scalar.end) {
-          sep = scalar.end;
+        if (scalar2.end) {
+          sep = scalar2.end;
           sep.push(this.sourceToken);
-          delete scalar.end;
+          delete scalar2.end;
         } else
           sep = [this.sourceToken];
         const map2 = {
           type: "block-map",
-          offset: scalar.offset,
-          indent: scalar.indent,
-          items: [{ start, key: scalar, sep }]
+          offset: scalar2.offset,
+          indent: scalar2.indent,
+          items: [{ start, key: scalar2, sep }]
         };
         this.onKeyLine = true;
         this.stack[this.stack.length - 1] = map2;
       } else
-        yield* this.lineEnd(scalar);
+        yield* this.lineEnd(scalar2);
     }
-    *blockScalar(scalar) {
+    *blockScalar(scalar2) {
       switch (this.type) {
         case "space":
         case "comment":
         case "newline":
-          scalar.props.push(this.sourceToken);
+          scalar2.props.push(this.sourceToken);
           return;
         case "scalar":
-          scalar.source = this.source;
+          scalar2.source = this.source;
           this.atNewLine = true;
           this.indent = 0;
           if (this.onNewLine) {
@@ -15301,6 +15301,50 @@ function createEmptyDocument(title2, id2 = `doc-${Math.random().toString(36).sli
     metadata: { createdAt: now, updatedAt: now }
   };
 }
+const coordinate = { type: "number", minimum: -1e4, maximum: 1e4 };
+const color = { type: "string", pattern: "^(ink|muted|teal|blue|orange|purple|grid|none|#[0-9a-fA-F]{6})$" };
+const point = { type: "array", items: coordinate, minItems: 2, maxItems: 2 };
+const common = {
+  fill: color,
+  stroke: color,
+  strokeWidth: { type: "number", minimum: 0, maximum: 20 },
+  opacity: { type: "number", minimum: 0, maximum: 1 },
+  dash: { type: "boolean" },
+  arrow: { type: "boolean" }
+};
+const shape = (type2, fields, required2) => ({
+  type: "object",
+  additionalProperties: false,
+  properties: { type: { const: type2 }, ...common, ...fields },
+  required: ["type", ...required2]
+});
+const VECTOR_SCENE_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["width", "height", "elements"],
+  properties: {
+    width: { type: "number", minimum: 40, maximum: 4e3 },
+    height: { type: "number", minimum: 40, maximum: 4e3 },
+    elements: { type: "array", maxItems: 400, items: { oneOf: [
+      shape("path", { d: { type: "string", minLength: 2, maxLength: 8192, pattern: "^[Mm][MmLlHhVvCcSsQqTtAaZz0-9+.,\\s-]+$" } }, ["d"]),
+      shape("line", { x1: coordinate, y1: coordinate, x2: coordinate, y2: coordinate }, ["x1", "y1", "x2", "y2"]),
+      shape("rect", { x: coordinate, y: coordinate, width: { type: "number", minimum: 0, maximum: 1e4 }, height: { type: "number", minimum: 0, maximum: 1e4 }, radius: { type: "number", minimum: 0, maximum: 1e3 } }, ["x", "y", "width", "height"]),
+      shape("ellipse", { cx: coordinate, cy: coordinate, rx: { type: "number", minimum: 0, maximum: 1e4 }, ry: { type: "number", minimum: 0, maximum: 1e4 } }, ["cx", "cy", "rx", "ry"]),
+      shape("mesh", {
+        points: { type: "array", items: point, minItems: 9, maxItems: 9 },
+        rows: { type: "integer", minimum: 1, maximum: 30 },
+        cols: { type: "integer", minimum: 1, maximum: 30 }
+      }, ["points", "rows", "cols"]),
+      shape("text", {
+        x: coordinate,
+        y: coordinate,
+        text: { type: "string", maxLength: 500 },
+        fontSize: { type: "number", minimum: 8, maximum: 96 },
+        anchor: { enum: ["start", "middle", "end"] }
+      }, ["x", "y", "text"])
+    ] } }
+  }
+};
 class ExpressionError extends Error {
   constructor(message, code2 = "EXPRESSION_ERROR") {
     super(message);
@@ -16333,14 +16377,14 @@ function computeUpstreamDependencies(doc, rootVars) {
 function extractSelection(doc, selectedIds) {
   const explicit = selectedIds.filter((id2) => Boolean(doc.nodes[id2]));
   const includedNodeIds = collectAncestors(doc, collectDescendants(doc, explicit));
-  const nodes = {};
-  for (const id2 of includedNodeIds) nodes[id2] = structuredClone(doc.nodes[id2]);
+  const nodes2 = {};
+  for (const id2 of includedNodeIds) nodes2[id2] = structuredClone(doc.nodes[id2]);
   const boundaryEdges = [];
-  const edges = {};
+  const edges2 = {};
   for (const [id2, edge] of Object.entries(doc.edges)) {
     const srcIn = includedNodeIds.has(edge.source.nodeId);
     const dstIn = includedNodeIds.has(edge.target.nodeId);
-    if (srcIn && dstIn) edges[id2] = structuredClone(edge);
+    if (srcIn && dstIn) edges2[id2] = structuredClone(edge);
     else if (srcIn || dstIn) boundaryEdges.push({
       id: id2,
       from: edge.source.nodeId,
@@ -16350,11 +16394,11 @@ function extractSelection(doc, selectedIds) {
     });
   }
   const rootVars = /* @__PURE__ */ new Set();
-  for (const n of Object.values(nodes)) {
+  for (const n of Object.values(nodes2)) {
     for (const varRef of Object.values(n.bindings)) rootVars.add(varRef.split(".")[0]);
   }
   const { vars: includedVars, comps: includedComps } = computeUpstreamDependencies(doc, rootVars);
-  for (const n of Object.values(nodes)) {
+  for (const n of Object.values(nodes2)) {
     const cid = n.props.computationId;
     if (typeof cid === "string" && doc.computations[cid]) {
       const extra = computeUpstreamDependencies(doc, doc.computations[cid].outputs);
@@ -16365,13 +16409,13 @@ function extractSelection(doc, selectedIds) {
   const computations = Object.fromEntries(Object.entries(doc.computations).filter(([id2]) => includedComps.has(id2)).map(([k, v]) => [k, structuredClone(v)]));
   const variablesOut = Object.fromEntries(Object.entries(doc.variables).filter(([k]) => includedVars.has(k)).map(([k, v]) => [k, structuredClone(v)]));
   const annotations = Object.fromEntries(Object.entries(doc.annotations).filter(([, a]) => a.targetId && includedNodeIds.has(a.targetId) || a.originalTargetId && includedNodeIds.has(a.originalTargetId)).map(([k, v]) => [k, structuredClone(v)]));
-  const sourceIds = new Set(Object.values(nodes).flatMap((n) => n.sourceIds));
+  const sourceIds = new Set(Object.values(nodes2).flatMap((n) => n.sourceIds));
   const sources = Object.fromEntries(Object.entries(doc.sources).filter(([k]) => sourceIds.has(k)).map(([k, v]) => [k, structuredClone(v)]));
   const subset = {
     ...structuredClone(doc),
     title: `${doc.title} · selection`,
-    nodes,
-    edges,
+    nodes: nodes2,
+    edges: edges2,
     variables: variablesOut,
     computations,
     annotations,
@@ -16443,7 +16487,7 @@ function remapDocumentIds(doc, opts = {}) {
   const assetMap = mapFor(Object.keys(doc.assets), "as");
   const get2 = (m, k) => m.get(k) ?? k;
   const now = (/* @__PURE__ */ new Date()).toISOString();
-  const nodes = Object.fromEntries(Object.entries(doc.nodes).map(([k, n]) => {
+  const nodes2 = Object.fromEntries(Object.entries(doc.nodes).map(([k, n]) => {
     const id2 = get2(nodeMap, k);
     return [id2, {
       ...structuredClone(n),
@@ -16465,7 +16509,7 @@ function remapDocumentIds(doc, opts = {}) {
       })()
     }];
   }));
-  const edges = Object.fromEntries(Object.entries(doc.edges).map(([k, e]) => {
+  const edges2 = Object.fromEntries(Object.entries(doc.edges).map(([k, e]) => {
     const id2 = get2(edgeMap, k);
     return [id2, { ...structuredClone(e), id: id2, source: { ...e.source, nodeId: get2(nodeMap, e.source.nodeId) }, target: { ...e.target, nodeId: get2(nodeMap, e.target.nodeId) } }];
   }));
@@ -16507,8 +16551,8 @@ function remapDocumentIds(doc, opts = {}) {
     id: opts.newDocumentId ?? newId("doc"),
     title: doc.title,
     revision: 0,
-    nodes,
-    edges,
+    nodes: nodes2,
+    edges: edges2,
     variables,
     computations,
     annotations,
@@ -16635,9 +16679,9 @@ function cleanArray(array) {
   for (let index = 0; index < array.length; index++) copy[index] = objectHasOwnProperty(array, index) ? array[index] : null;
   return copy;
 }
-function clone$1(object) {
+function clone$1(object2) {
   const newObject = create(null);
-  for (const _ref of entries(object)) {
+  for (const _ref of entries(object2)) {
     var _ref2 = _slicedToArray(_ref, 2);
     const property = _ref2[0];
     const value = _ref2[1];
@@ -16683,25 +16727,25 @@ function stringifyValue(value) {
       return objectToString(value);
   }
 }
-function lookupGetter(object, prop) {
-  while (object !== null) {
-    const desc = getOwnPropertyDescriptor(object, prop);
+function lookupGetter(object2, prop) {
+  while (object2 !== null) {
+    const desc = getOwnPropertyDescriptor(object2, prop);
     if (desc) {
       if (desc.get) return unapply(desc.get);
       if (typeof desc.value === "function") return unapply(desc.value);
     }
-    object = getPrototypeOf$1(object);
+    object2 = getPrototypeOf$1(object2);
   }
   function fallbackValue() {
     return null;
   }
   return fallbackValue;
 }
-function lookupAccessor(object, prop) {
-  while (object !== null) {
-    const desc = getOwnPropertyDescriptor(object, prop);
+function lookupAccessor(object2, prop) {
+  while (object2 !== null) {
+    const desc = getOwnPropertyDescriptor(object2, prop);
     if (desc) return desc.get ? unapply(desc.get) : null;
-    object = getPrototypeOf$1(object);
+    object2 = getPrototypeOf$1(object2);
   }
   return null;
 }
@@ -17436,11 +17480,11 @@ function createInPlaceSanitizer(env) {
     if (readNodeType(root) === NODE_TYPE.element) stripAttributes(root, false);
   };
   const collectLiveNodes = function collectLiveNodes2(root) {
-    const nodes = [];
+    const nodes2 = [];
     walkTree(root, (node) => {
-      nodes.push(node);
+      nodes2.push(node);
     }, true);
-    return nodes;
+    return nodes2;
   };
   const observeMirrorTargets = function observeMirrorTargets2(before) {
     let observer = null;
@@ -17454,9 +17498,9 @@ function createInPlaceSanitizer(env) {
     return observer;
   };
   const neutralizeMirrorCopies = function neutralizeMirrorCopies2(observer) {
-    arrayForEach(observer.takeRecords(), (record) => {
-      arrayForEach(record.addedNodes, neutralizeSubtree);
-      arrayForEach(record.removedNodes, neutralizeSubtree);
+    arrayForEach(observer.takeRecords(), (record2) => {
+      arrayForEach(record2.addedNodes, neutralizeSubtree);
+      arrayForEach(record2.removedNodes, neutralizeSubtree);
     });
     observer.disconnect();
   };
@@ -19613,6 +19657,17 @@ function def(o) {
 }
 const VALUE_FIELD = { key: "value", label: "Value", kind: "number" };
 const CATALOG = {
+  "diagram.vector": def({
+    type: "diagram.vector",
+    category: "primitive",
+    label: "Vector diagram",
+    width: 720,
+    height: 420,
+    properties: { scene: VECTOR_SCENE_SCHEMA },
+    defaultProps: { label: "Vector diagram", scene: { width: 720, height: 420, elements: [] } },
+    fields: [TEXT_FIELD, { key: "scene", label: "Vector scene (JSON)", kind: "json" }],
+    capabilities: { rotatable: false }
+  }),
   // ---- Primitives ----
   "primitive.rect": def({ type: "primitive.rect", category: "primitive", label: "Rectangle", properties: { description: { type: "string", maxLength: 2e3 }, fill: { type: "string" }, stroke: { type: "string" }, strokeWidth: { type: "number" }, radius: { type: "number" }, opacity: { type: "number" } }, defaultProps: { label: "Rectangle", fill: "var(--rc-surface)", stroke: "var(--rc-organic)", strokeWidth: 1.5, radius: 12 }, fields: [TEXT_FIELD, { key: "description", label: "Description", kind: "textarea" }, { key: "fill", label: "Fill", kind: "color" }, { key: "stroke", label: "Stroke", kind: "color" }] }),
   "primitive.ellipse": def({ type: "primitive.ellipse", category: "primitive", label: "Ellipse", properties: { fill: { type: "string" }, stroke: { type: "string" }, strokeWidth: { type: "number" } }, defaultProps: { label: "Ellipse", fill: "var(--rc-organic)", stroke: "var(--rc-border)", strokeWidth: 1.5 }, fields: [TEXT_FIELD, COLOR_FIELD] }),
@@ -19636,7 +19691,7 @@ const CATALOG = {
   "control.joystick2d": def({ type: "control.joystick2d", category: "control", label: "2D Joystick", width: 180, height: 180, properties: { value: { type: "array", items: { type: "number" }, minItems: 2, maxItems: 2 }, radius: { type: "number" } }, defaultProps: { label: "Initial conditions", value: [0.6, 0], radius: 54 }, fields: [TEXT_FIELD, { key: "value", label: "Vector [x, y]", kind: "json" }] }),
   "control.point": def({ type: "control.point", category: "control", label: "Draggable point", width: 48, height: 48, properties: { value: { type: "array", items: { type: "number" }, minItems: 2, maxItems: 2 }, color: { type: "string" } }, defaultProps: { label: "Point", value: [0, 0], color: "var(--rc-annotation)" }, fields: [COLOR_FIELD] }),
   // ---- Charts (Vega-Lite compiled) ----
-  "display.line": def({ type: "display.line", category: "chart", label: "Line chart", width: 380, height: 240, properties: { x: { type: "string" }, y: { type: "string" }, unit: { type: "string" }, data: { type: "array", items: { type: "object" } }, color: { type: "string" }, xDomain: { type: "array", items: { type: "number" }, minItems: 2, maxItems: 2 }, yDomain: { type: "array", items: { type: "number" }, minItems: 2, maxItems: 2 }, seriesField: { type: "string" } }, defaultProps: { label: "Line chart", x: "x", y: "y", unit: "", color: "var(--rc-organic)", data: [] }, fields: [TEXT_FIELD, { key: "unit", label: "Unit", kind: "text" }], capabilities: { lazy: true } }),
+  "display.line": def({ type: "display.line", category: "chart", label: "Line chart", width: 380, height: 240, properties: { categoryLabels: { type: "array", items: { type: "string" } }, x: { type: "string" }, y: { type: "string" }, unit: { type: "string" }, data: { type: "array", items: { type: "object" } }, color: { type: "string" }, xDomain: { type: "array", items: { type: "number" }, minItems: 2, maxItems: 2 }, yDomain: { type: "array", items: { type: "number" }, minItems: 2, maxItems: 2 }, seriesField: { type: "string" } }, defaultProps: { label: "Line chart", x: "x", y: "y", unit: "", color: "var(--rc-organic)", data: [] }, fields: [TEXT_FIELD, { key: "unit", label: "Unit", kind: "text" }], capabilities: { lazy: true } }),
   "display.scatter": def({ type: "display.scatter", category: "chart", label: "Scatter plot", width: 340, height: 240, properties: { x: { type: "string" }, y: { type: "string" }, data: { type: "array", items: { type: "object" } }, color: { type: "string" }, size: { type: "number" } }, defaultProps: { label: "Scatter", x: "x", y: "y", color: "var(--rc-agent)", size: 48, data: [] }, fields: [TEXT_FIELD, COLOR_FIELD], capabilities: { lazy: true } }),
   "display.bar": def({ type: "display.bar", category: "chart", label: "Bar chart", width: 340, height: 220, properties: { x: { type: "string" }, y: { type: "string" }, data: { type: "array", items: { type: "object" } }, color: { type: "string" } }, defaultProps: { label: "Bar chart", x: "category", y: "value", color: "var(--rc-organic)", data: [] }, fields: [TEXT_FIELD, COLOR_FIELD], capabilities: { lazy: true } }),
   "display.heatmap": def({ type: "display.heatmap", category: "chart", label: "Heatmap", width: 320, height: 220, properties: { rows: { type: "number" }, cols: { type: "number" }, values: { type: "array", items: { type: "number" } }, title: { type: "string" } }, defaultProps: { label: "Activation heatmap", rows: 4, cols: 8, values: [] }, fields: [TEXT_FIELD, { key: "rows", label: "Rows", kind: "number" }, { key: "cols", label: "Cols", kind: "number" }] }),
@@ -19841,6 +19896,124 @@ function parseIntentInput(input, limits = {}) {
   checkPlainJson(cloned, 1, maxDepth);
   return { value: cloned, bytes };
 }
+const CONTENT_FIELDS = /* @__PURE__ */ new Set(["layout", "groups", "nodes", "edges", "controls", "compute", "views"]);
+const record = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+function invalid(path2, message) {
+  throw new IntentError(message, [{ code: "INTENT_AMBIGUOUS_CONTENT", severity: "error", path: path2, message }]);
+}
+function normalizeIntent(value) {
+  if (!record(value)) return value;
+  const result = { ...value };
+  if (result.content !== void 0) {
+    if (!record(result.content)) invalid("/content", "content must be an object");
+    for (const [key, entry] of Object.entries(result.content)) {
+      if (!CONTENT_FIELDS.has(key)) invalid("/content/" + key, 'Unsupported content field "' + key + '"');
+      if (result[key] !== void 0) invalid("/content/" + key, 'Field "' + key + '" appears both at root and in content');
+      result[key] = entry;
+    }
+    delete result.content;
+  }
+  if (Array.isArray(result.views)) {
+    result.views = result.views.map((view) => {
+      if (!record(view) || view.type !== "line_chart" || !Array.isArray(view.data) || !Array.isArray(view.y)) return view;
+      if (view.data.length !== view.y.length || !view.data.every((x) => typeof x === "string") || !view.y.every((x) => typeof x === "string")) return view;
+      const { data, y, ...rest } = view;
+      return { ...rest, type: "category_chart", labels: data, values: y };
+    });
+    if (result.views.some((v) => record(v) && (v.type === "text_block" || v.type === "math_block"))) {
+      const layout2 = record(result.layout) ? result.layout : {};
+      result.layout = { direction: "dashboard", columns: 1, ...layout2 };
+    }
+  }
+  return result;
+}
+const str$1 = { type: "string" };
+const num$1 = { type: "number" };
+const id = { type: "string", description: "Unique identifier; use letters, digits and underscores." };
+const object = (properties2, required2 = []) => ({
+  type: "object",
+  additionalProperties: false,
+  properties: properties2,
+  ...required2.length ? { required: required2 } : {}
+});
+const list = (items2, maxItems) => ({ type: "array", items: items2, maxItems });
+const direction = { type: "string", enum: ["LR", "TB", "dashboard"] };
+const domain = { type: "array", items: num$1, minItems: 2, maxItems: 2 };
+const layout = object({ direction, columns: num$1, nodeGap: num$1, groupGap: num$1 });
+const groups = list(object({ id, label: str$1, description: str$1, parent: id }, ["id"]), 100);
+const nodes = list(object({
+  id,
+  label: str$1,
+  description: str$1,
+  group: id,
+  kind: { type: "string", enum: ["card", "text"] },
+  width: num$1,
+  height: num$1,
+  locked: { type: "boolean" },
+  x: num$1,
+  y: num$1
+}, ["id", "label"]), 500);
+const edges = list(object({ id, from: id, to: id, label: str$1, kind: { type: "string", enum: ["data", "control"] } }, ["from", "to"]), 1e3);
+const scalar = { type: ["number", "boolean", "string", "array"], items: num$1 };
+const controls = list(object({
+  id,
+  type: { type: "string", enum: ["slider", "knob", "switch", "select", "joystick2d"] },
+  label: str$1,
+  group: id,
+  unit: str$1,
+  precision: num$1,
+  min: num$1,
+  max: num$1,
+  step: num$1,
+  default: scalar,
+  value: scalar,
+  options: list(str$1, 200)
+}, ["id", "type"]), 200);
+const expressionOrNumber = { type: ["string", "number"] };
+const compute = list(object({
+  id,
+  type: { type: "string", enum: ["expression", "recurrence", "series", "sample"] },
+  label: str$1,
+  group: id,
+  expression: str$1,
+  bind: { type: "object", additionalProperties: expressionOrNumber },
+  initial: expressionOrNumber,
+  update: str$1,
+  iterations: expressionOrNumber,
+  source: id,
+  variable: str$1,
+  domain,
+  samples: num$1
+}, ["id", "type"]), 200);
+const views = list(object({
+  id,
+  type: { type: "string", enum: ["metric", "function_plot", "line_chart", "category_chart", "vector_diagram", "text_block", "math_block"] },
+  label: str$1,
+  group: id,
+  value: str$1,
+  unit: str$1,
+  precision: num$1,
+  expression: str$1,
+  domain,
+  variable: str$1,
+  overlay: id,
+  data: { type: ["string", "array"], items: str$1 },
+  x: str$1,
+  y: { type: ["string", "array"], items: str$1 },
+  labels: list(str$1, 200),
+  values: list(str$1, 200),
+  scene: VECTOR_SCENE_SCHEMA,
+  text: str$1
+}, ["id", "type"]), 200);
+const contentFields = { layout, groups, nodes, edges, controls, compute, views };
+const INTENT_DOCUMENT_V1_SCHEMA = object({
+  version: { type: "integer", enum: [1] },
+  title: { type: "string", minLength: 1, maxLength: 512 },
+  description: str$1,
+  theme: { type: "string", enum: ["mist", "paper", "midnight", "blueprint"] },
+  ...contentFields,
+  content: { ...object(contentFields), description: "Optional compatibility wrapper; prefer fields directly on the intent." }
+}, ["version", "title"]);
 const THEMES = /* @__PURE__ */ new Set(["mist", "paper", "midnight", "blueprint"]);
 const DIRECTIONS = /* @__PURE__ */ new Set(["LR", "TB", "dashboard"]);
 const ROOT_KEYS = /* @__PURE__ */ new Set(["version", "title", "description", "theme", "layout", "groups", "nodes", "edges", "controls", "compute", "views"]);
@@ -19939,25 +20112,25 @@ function asArray(c, raw, path2, max) {
   return raw;
 }
 function validateLayout(c, raw) {
-  const layout = { direction: "LR", columns: 3 };
-  if (raw === void 0) return layout;
+  const layout2 = { direction: "LR", columns: 3 };
+  if (raw === void 0) return layout2;
   if (!isRecord(raw)) {
     c.err("INTENT_INVALID_TYPE", "/layout", "layout must be an object");
-    return layout;
+    return layout2;
   }
   c.unknownKeys(raw, LAYOUT_KEYS, "/layout");
-  const direction = raw.direction;
-  if (direction !== void 0) {
-    if (typeof direction !== "string" || !DIRECTIONS.has(direction)) c.err("INTENT_INVALID_VALUE", "/layout/direction", "direction must be LR, TB or dashboard");
-    else layout.direction = direction;
+  const direction2 = raw.direction;
+  if (direction2 !== void 0) {
+    if (typeof direction2 !== "string" || !DIRECTIONS.has(direction2)) c.err("INTENT_INVALID_VALUE", "/layout/direction", "direction must be LR, TB or dashboard");
+    else layout2.direction = direction2;
   }
   const columns = c.numberField(raw, "columns", "/layout/columns", { min: 1, max: 8, integer: true });
-  if (columns !== void 0) layout.columns = columns;
+  if (columns !== void 0) layout2.columns = columns;
   const nodeGap = c.numberField(raw, "nodeGap", "/layout/nodeGap", { min: 8, max: 200 });
   const groupGap = c.numberField(raw, "groupGap", "/layout/groupGap", { min: 8, max: 400 });
-  if (nodeGap !== void 0) layout.nodeGap = nodeGap;
-  if (groupGap !== void 0) layout.groupGap = groupGap;
-  return layout;
+  if (nodeGap !== void 0) layout2.nodeGap = nodeGap;
+  if (groupGap !== void 0) layout2.groupGap = groupGap;
+  return layout2;
 }
 function validateGroups(c, raw, max) {
   const out = [];
@@ -20102,15 +20275,15 @@ function validateIntent(raw, limits = {}) {
     if (typeof raw.theme !== "string" || !THEMES.has(raw.theme)) c.err("INTENT_INVALID_VALUE", "/theme", "theme must be mist, paper, midnight or blueprint");
     else theme = raw.theme;
   }
-  const layout = validateLayout(c, raw.layout);
+  const layout2 = validateLayout(c, raw.layout);
   const maxNodes = limits.maxNodes ?? 500;
   const maxEdges = limits.maxEdges ?? 1e3;
   const maxGroups = limits.maxGroups ?? 100;
-  const groups = validateGroups(c, raw.groups, maxGroups);
-  const groupIds = new Set(groups.map((g) => g.id));
-  const nodes = validateNodes(c, raw.nodes, groupIds, maxNodes);
-  const nodeIds = new Set(nodes.map((n) => n.id));
-  const edges = validateEdges(c, raw.edges, nodeIds, maxEdges);
+  const groups2 = validateGroups(c, raw.groups, maxGroups);
+  const groupIds = new Set(groups2.map((g) => g.id));
+  const nodes2 = validateNodes(c, raw.nodes, groupIds, maxNodes);
+  const nodeIds = new Set(nodes2.map((n) => n.id));
+  const edges2 = validateEdges(c, raw.edges, nodeIds, maxEdges);
   const controlsRaw = asArray(c, raw.controls, "/controls", 200);
   const computeRaw = asArray(c, raw.compute, "/compute", 200);
   const viewsRaw = asArray(c, raw.views, "/views", 200);
@@ -20126,10 +20299,10 @@ function validateIntent(raw, limits = {}) {
     title: title2,
     ...description2 ? { description: description2 } : {},
     theme,
-    layout,
-    groups,
-    nodes,
-    edges,
+    layout: layout2,
+    groups: groups2,
+    nodes: nodes2,
+    edges: edges2,
     controls: controlsRaw,
     compute: computeRaw,
     views: viewsRaw
@@ -20435,13 +20608,13 @@ function nodeSize(node) {
     height: finiteSize((_b2 = node.size) == null ? void 0 : _b2.height, FALLBACK_NODE_HEIGHT)
   };
 }
-function lockedOverlapWarnings(nodes, rects) {
+function lockedOverlapWarnings(nodes2, rects) {
   const warnings = [];
-  for (const locked of nodes) {
+  for (const locked of nodes2) {
     if (!isLockedNode(locked)) continue;
     const lr = rects[locked.id];
     if (!lr) continue;
-    for (const other of nodes) {
+    for (const other of nodes2) {
       if (other.id === locked.id || isLockedNode(other)) continue;
       const or = rects[other.id];
       if (!or) continue;
@@ -20457,8 +20630,8 @@ function lockedOverlapWarnings(nodes, rects) {
   }
   return warnings;
 }
-function sortByOrder(nodes) {
-  return nodes.map((node, index) => ({ node, index })).sort((a, b) => {
+function sortByOrder(nodes2) {
+  return nodes2.map((node, index) => ({ node, index })).sort((a, b) => {
     const ao = typeof a.node.order === "number" && Number.isFinite(a.node.order) ? a.node.order : Number.MAX_SAFE_INTEGER;
     const bo = typeof b.node.order === "number" && Number.isFinite(b.node.order) ? b.node.order : Number.MAX_SAFE_INTEGER;
     if (ao !== bo) return ao - bo;
@@ -20476,11 +20649,11 @@ function layoutDashboard(input, warnings) {
     seen.add(node.id);
     uniqueNodes.push(node);
   }
-  const controls = sortByOrder(uniqueNodes.filter((n) => n.kind === "control"));
+  const controls2 = sortByOrder(uniqueNodes.filter((n) => n.kind === "control"));
   const rest = sortByOrder(uniqueNodes.filter((n) => n.kind !== "control"));
-  const columnWidthsOf = (list) => {
+  const columnWidthsOf = (list2) => {
     const widths = new Array(columns).fill(0);
-    list.forEach((node, index) => {
+    list2.forEach((node, index) => {
       const col = index % columns;
       const width = nodeSize(node).width;
       if (width > widths[col]) widths[col] = width;
@@ -20496,19 +20669,19 @@ function layoutDashboard(input, warnings) {
     }
     return xs;
   };
-  const controlColXs = columnXsOf(columnWidthsOf(controls));
+  const controlColXs = columnXsOf(columnWidthsOf(controls2));
   const restColXs = columnXsOf(columnWidthsOf(rest));
-  const rowHeightsOf = (list) => {
-    const rows = Math.ceil(list.length / columns);
+  const rowHeightsOf = (list2) => {
+    const rows = Math.ceil(list2.length / columns);
     const heights = new Array(rows).fill(0);
-    list.forEach((node, index) => {
+    list2.forEach((node, index) => {
       const row = Math.floor(index / columns);
       const height = nodeSize(node).height;
       if (height > heights[row]) heights[row] = height;
     });
     return heights;
   };
-  const controlRowHeights = rowHeightsOf(controls);
+  const controlRowHeights = rowHeightsOf(controls2);
   const restRowHeights = rowHeightsOf(rest);
   const rowYsOf = (heights, startY) => {
     const ys = [];
@@ -20524,11 +20697,11 @@ function layoutDashboard(input, warnings) {
     controlsBottom = controlRowHeights.reduce((sum, h) => sum + h, 0) + nodeGap * (controlRowHeights.length - 1);
   }
   const controlRowYs = rowYsOf(controlRowHeights, 0);
-  const restStartY = controls.length > 0 ? controlsBottom + DASHBOARD_BLOCK_GAP : 0;
+  const restStartY = controls2.length > 0 ? controlsBottom + DASHBOARD_BLOCK_GAP : 0;
   const restRowYs = rowYsOf(restRowHeights, restStartY);
   const outNodes = {};
-  const place = (list, rowYs, colXs) => {
-    list.forEach((node, index) => {
+  const place = (list2, rowYs, colXs) => {
+    list2.forEach((node, index) => {
       const col = index % columns;
       const row = Math.floor(index / columns);
       const size = nodeSize(node);
@@ -20541,7 +20714,7 @@ function layoutDashboard(input, warnings) {
       outNodes[node.id] = { x, y, width: size.width, height: size.height };
     });
   };
-  place(controls, controlRowYs, controlColXs);
+  place(controls2, controlRowYs, controlColXs);
   place(rest, restRowYs, restColXs);
   warnings.push(...lockedOverlapWarnings(uniqueNodes, outNodes));
   return { nodes: outNodes, groups: {}, direction: input.direction, warnings };
@@ -20605,8 +20778,8 @@ async function layoutWithElk(input, warnings) {
     }
     nodeGroup.set(node.id, gid);
     if (gid) {
-      const list = directNodesByGroup.get(gid);
-      if (list) list.push(node);
+      const list2 = directNodesByGroup.get(gid);
+      if (list2) list2.push(node);
       else directNodesByGroup.set(gid, [node]);
     } else {
       ungroupedNodes.push(node);
@@ -20617,8 +20790,8 @@ async function layoutWithElk(input, warnings) {
   for (const group of uniqueGroups) {
     const parent = groupParent.get(group.id) ?? null;
     if (parent) {
-      const list = childGroupsByParent.get(parent);
-      if (list) list.push(group.id);
+      const list2 = childGroupsByParent.get(parent);
+      if (list2) list2.push(group.id);
       else childGroupsByParent.set(parent, [group.id]);
     } else {
       rootGroups.push(group.id);
@@ -20692,9 +20865,9 @@ async function layoutWithElk(input, warnings) {
     const adjacency = /* @__PURE__ */ new Map();
     for (const [index, edge] of input.edges.entries()) {
       if (!nodeMap.has(edge.from) || !nodeMap.has(edge.to) || edge.from === edge.to) continue;
-      const list = adjacency.get(edge.from) ?? [];
-      list.push({ to: edge.to, index });
-      adjacency.set(edge.from, list);
+      const list2 = adjacency.get(edge.from) ?? [];
+      list2.push({ to: edge.to, index });
+      adjacency.set(edge.from, list2);
     }
     const state = /* @__PURE__ */ new Map();
     const visit2 = (id2) => {
@@ -20780,7 +20953,7 @@ async function layoutWithElk(input, warnings) {
   const computeGroupRects = () => {
     const rects = {};
     const computing = /* @__PURE__ */ new Set();
-    const compute = (gid) => {
+    const compute2 = (gid) => {
       var _a3;
       const cached = rects[gid];
       if (cached) return cached;
@@ -20806,7 +20979,7 @@ async function layoutWithElk(input, warnings) {
       }
       for (const childGid of childGroupsByParent.get(gid) ?? []) {
         if (!groupHasDescendant(childGid)) continue;
-        const childRect = compute(childGid);
+        const childRect = compute2(childGid);
         if (childRect) include(childRect);
       }
       computing.delete(gid);
@@ -20825,7 +20998,7 @@ async function layoutWithElk(input, warnings) {
       return rect;
     };
     for (const group of uniqueGroups) {
-      if (groupHasDescendant(group.id)) compute(group.id);
+      if (groupHasDescendant(group.id)) compute2(group.id);
     }
     return rects;
   };
@@ -21456,19 +21629,19 @@ function routeEdges(input) {
   const nodeById = /* @__PURE__ */ new Map();
   for (const n of input.nodes) nodeById.set(n.id, n);
   const groupSet = new Set(input.groupIds ?? []);
-  const edges = input.edges;
-  const srcTent = new Array(edges.length);
-  const tgtTent = new Array(edges.length);
-  const srcSlotFrac = new Array(edges.length).fill(0.5);
-  const tgtSlotFrac = new Array(edges.length).fill(0.5);
-  const groups = /* @__PURE__ */ new Map();
+  const edges2 = input.edges;
+  const srcTent = new Array(edges2.length);
+  const tgtTent = new Array(edges2.length);
+  const srcSlotFrac = new Array(edges2.length).fill(0.5);
+  const tgtSlotFrac = new Array(edges2.length).fill(0.5);
+  const groups2 = /* @__PURE__ */ new Map();
   const addToGroup = (key, slot) => {
-    const list = groups.get(key);
-    if (list) list.push(slot);
-    else groups.set(key, [slot]);
+    const list2 = groups2.get(key);
+    if (list2) list2.push(slot);
+    else groups2.set(key, [slot]);
   };
-  for (let i = 0; i < edges.length; i++) {
-    const e = edges[i];
+  for (let i = 0; i < edges2.length; i++) {
+    const e = edges2[i];
     const s = nodeById.get(e.source.nodeId);
     const t = nodeById.get(e.target.nodeId);
     if (!s || !t) continue;
@@ -21485,11 +21658,11 @@ function routeEdges(input) {
     addToGroup(`${s.id}|${sSide}`, { edgeIdx: i, role: "source" });
     addToGroup(`${t.id}|${tSide}`, { edgeIdx: i, role: "target" });
   }
-  for (const list of groups.values()) {
-    const k = list.length;
+  for (const list2 of groups2.values()) {
+    const k = list2.length;
     for (let j = 0; j < k; j++) {
       const frac = 0.25 + (j + 1) / (k + 1) * 0.5;
-      const slot = list[j];
+      const slot = list2[j];
       if (slot.role === "source") srcSlotFrac[slot.edgeIdx] = frac;
       else tgtSlotFrac[slot.edgeIdx] = frac;
     }
@@ -21503,8 +21676,8 @@ function routeEdges(input) {
   };
   const out = {};
   const warnings = [];
-  for (let i = 0; i < edges.length; i++) {
-    const e = edges[i];
+  for (let i = 0; i < edges2.length; i++) {
+    const e = edges2[i];
     if (e.manualPoints && e.manualPoints.length >= 2) {
       const routed2 = routeManualEdge(e, e.manualPoints);
       out[e.id] = routed2;
@@ -21552,6 +21725,7 @@ function routeEdges(input) {
 const DEFAULT_MAX_ITERATIONS = 1e3;
 const DEFAULT_MAX_SAMPLES = 2048;
 const DEFAULT_SAMPLE_COUNT = 120;
+const validateVectorScene = new Ajv2020({ strict: false }).compile(VECTOR_SCENE_SCHEMA);
 const LOCAL_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const FORBIDDEN_LOCAL_NAMES = /* @__PURE__ */ new Set([
   "__proto__",
@@ -21591,7 +21765,7 @@ function isArrayOrigin(origin) {
 }
 function lowerDynamics(spec) {
   var _a2, _b2;
-  const nodes = [];
+  const nodes2 = [];
   const variables = {};
   const computations = {};
   const bindings = {};
@@ -21600,7 +21774,7 @@ function lowerDynamics(spec) {
   const known = /* @__PURE__ */ new Set();
   const nodeIds = /* @__PURE__ */ new Set();
   const allComputeIds = /* @__PURE__ */ new Set();
-  for (const compute of spec.compute ?? []) allComputeIds.add(compute.id);
+  for (const compute2 of spec.compute ?? []) allComputeIds.add(compute2.id);
   const maxIterations = ((_a2 = spec.limits) == null ? void 0 : _a2.maxIterations) ?? DEFAULT_MAX_ITERATIONS;
   const maxSamples = ((_b2 = spec.limits) == null ? void 0 : _b2.maxSamples) ?? DEFAULT_MAX_SAMPLES;
   const validateId = (id2, path2) => {
@@ -21624,8 +21798,8 @@ function lowerDynamics(spec) {
       fail("UNKNOWN_VARIABLE", path2, `Unknown variable "${name2}" in ${fieldLabel}`, availableHint());
     }
   };
-  const controls = spec.controls ?? [];
-  controls.forEach((control, index) => {
+  const controls2 = spec.controls ?? [];
+  controls2.forEach((control, index) => {
     const base = `/controls/${index}`;
     const id2 = validateId(control.id, `${base}/id`);
     if (Object.prototype.hasOwnProperty.call(variables, id2)) {
@@ -21637,16 +21811,16 @@ function lowerDynamics(spec) {
     }
     const label = control.label ?? id2;
     const rawDefault = control.default !== void 0 ? control.default : control.value;
-    const common = { label };
+    const common2 = { label };
     if (control.precision !== void 0) {
       if (typeof control.precision !== "number" || !Number.isFinite(control.precision)) {
         fail("INVALID_CONTROL", `${base}/precision`, "precision must be a finite number");
       }
-      common.precision = control.precision;
+      common2.precision = control.precision;
     }
     if (control.unit !== void 0) {
       if (typeof control.unit !== "string") fail("INVALID_CONTROL", `${base}/unit`, "unit must be a string");
-      common.unit = control.unit;
+      common2.unit = control.unit;
     }
     let variable;
     let props;
@@ -21687,7 +21861,7 @@ function lowerDynamics(spec) {
       if (min !== void 0) variable.min = min;
       if (max !== void 0) variable.max = max;
       if (step !== void 0) variable.step = step;
-      props = { ...common, value };
+      props = { ...common2, value };
       if (min !== void 0) props.min = min;
       if (max !== void 0) props.max = max;
       if (step !== void 0) props.step = step;
@@ -21698,7 +21872,7 @@ function lowerDynamics(spec) {
       else if (typeof rawDefault !== "boolean") fail("INVALID_CONTROL_DEFAULT", `${base}/default`, "switch default must be a boolean");
       else value = rawDefault;
       variable = { type: "boolean", value };
-      props = { ...common, checked: value };
+      props = { ...common2, checked: value };
       controlBindings = { checked: id2 };
     } else if (type2 === "select") {
       if (!Array.isArray(control.options) || control.options.length === 0) {
@@ -21716,7 +21890,7 @@ function lowerDynamics(spec) {
         fail("INVALID_CONTROL_DEFAULT", `${base}/default`, `select default "${value}" is not one of the options`);
       }
       variable = { type: "string", value };
-      props = { ...common, options, value };
+      props = { ...common2, options, value };
       controlBindings = { value: id2 };
     } else {
       let value;
@@ -21727,7 +21901,7 @@ function lowerDynamics(spec) {
         fail("INVALID_CONTROL_DEFAULT", `${base}/default`, "joystick2d default must be [x, y] finite numbers");
       }
       variable = { type: "vector2", value: [value[0], value[1]] };
-      props = { ...common, value: [value[0], value[1]] };
+      props = { ...common2, value: [value[0], value[1]] };
       controlBindings = { value: id2 };
     }
     variables[id2] = variable;
@@ -21744,18 +21918,18 @@ function lowerDynamics(spec) {
       measure: { kind: "control", variant: type2, label }
     };
     if (control.group !== void 0) node.group = control.group;
-    nodes.push(node);
+    nodes2.push(node);
     bindings[id2] = controlBindings;
   });
   const computeList = spec.compute ?? [];
-  computeList.forEach((compute, index) => {
+  computeList.forEach((compute2, index) => {
     const base = `/compute/${index}`;
-    const id2 = validateId(compute.id, `${base}/id`);
+    const id2 = validateId(compute2.id, `${base}/id`);
     if (Object.prototype.hasOwnProperty.call(variables, id2)) {
       fail("DUPLICATE_VARIABLE", `${base}/id`, `Variable "${id2}" is defined more than once`);
     }
-    if (compute.type === "recurrence") {
-      const initialRaw = compute.initial;
+    if (compute2.type === "recurrence") {
+      const initialRaw = compute2.initial;
       if (typeof initialRaw === "number") {
         if (!Number.isFinite(initialRaw)) fail("INVALID_COMPUTE", `${base}/initial`, "recurrence initial must be a finite number");
       } else if (typeof initialRaw === "string") {
@@ -21764,21 +21938,21 @@ function lowerDynamics(spec) {
       } else {
         fail("INVALID_COMPUTE", `${base}/initial`, "recurrence initial must be a number or expression string");
       }
-      if (typeof compute.update !== "string") {
+      if (typeof compute2.update !== "string") {
         fail("INVALID_COMPUTE", `${base}/update`, "recurrence update must be an expression string");
       }
-      const updateAst = parseOrFail(compute.update, `${base}/update`);
+      const updateAst = parseOrFail(compute2.update, `${base}/update`);
       checkExpression(updateAst, /* @__PURE__ */ new Set(["x"]), `${base}/update`, id2, "update");
       let iterationsJson;
-      if (typeof compute.iterations === "number") {
-        if (!Number.isFinite(compute.iterations)) fail("INVALID_COMPUTE", `${base}/iterations`, "iterations must be a finite number");
-        const n = Math.round(compute.iterations);
+      if (typeof compute2.iterations === "number") {
+        if (!Number.isFinite(compute2.iterations)) fail("INVALID_COMPUTE", `${base}/iterations`, "iterations must be a finite number");
+        const n = Math.round(compute2.iterations);
         if (n < 1 || n > maxIterations) {
           fail("ITERATION_LIMIT", `${base}/iterations`, `iterations must be between 1 and ${maxIterations} (got ${n})`);
         }
-        iterationsJson = compute.iterations;
-      } else if (typeof compute.iterations === "string") {
-        const ast = parseOrFail(compute.iterations, `${base}/iterations`);
+        iterationsJson = compute2.iterations;
+      } else if (typeof compute2.iterations === "string") {
+        const ast = parseOrFail(compute2.iterations, `${base}/iterations`);
         if (ast.kind === "lit" && typeof ast.value === "number") {
           const n = Math.round(ast.value);
           if (n < 1 || n > maxIterations) {
@@ -21786,7 +21960,7 @@ function lowerDynamics(spec) {
           }
         }
         checkExpression(ast, /* @__PURE__ */ new Set(), `${base}/iterations`, id2, "iterations");
-        iterationsJson = compute.iterations;
+        iterationsJson = compute2.iterations;
       } else {
         fail("INVALID_COMPUTE", `${base}/iterations`, "iterations must be a number or variable/expression string");
       }
@@ -21794,23 +21968,23 @@ function lowerDynamics(spec) {
       computations[compId] = {
         id: compId,
         op: "dynamics.recurrence",
-        inputs: { initial: initialRaw, update: compute.update, iterations: iterationsJson },
+        inputs: { initial: initialRaw, update: compute2.update, iterations: iterationsJson },
         outputs: [id2]
       };
       variables[id2] = { type: "array", value: [] };
       origins.set(id2, "recurrence");
       known.add(id2);
-    } else if (compute.type === "expression") {
-      if (typeof compute.expression !== "string") {
+    } else if (compute2.type === "expression") {
+      if (typeof compute2.expression !== "string") {
         fail("INVALID_COMPUTE", `${base}/expression`, "expression compute requires an expression string");
       }
       const bind = {};
       const locals = /* @__PURE__ */ new Set();
-      if (compute.bind !== void 0) {
-        if (typeof compute.bind !== "object" || compute.bind === null || Array.isArray(compute.bind)) {
+      if (compute2.bind !== void 0) {
+        if (typeof compute2.bind !== "object" || compute2.bind === null || Array.isArray(compute2.bind)) {
           fail("INVALID_COMPUTE", `${base}/bind`, "bind must be an object");
         }
-        for (const [key, raw] of Object.entries(compute.bind)) {
+        for (const [key, raw] of Object.entries(compute2.bind)) {
           if (!LOCAL_NAME_PATTERN.test(key) || FORBIDDEN_LOCAL_NAMES.has(key)) {
             fail("INVALID_BIND", `${base}/bind/${key}`, `Invalid binding name "${key}"`);
           }
@@ -21826,59 +22000,59 @@ function lowerDynamics(spec) {
           bind[key] = raw;
         }
       }
-      const ast = parseOrFail(compute.expression, `${base}/expression`);
+      const ast = parseOrFail(compute2.expression, `${base}/expression`);
       checkExpression(ast, locals, `${base}/expression`, id2, "expression");
-      const inputs = { expression: compute.expression };
-      if (compute.bind !== void 0) inputs.bind = bind;
+      const inputs = { expression: compute2.expression };
+      if (compute2.bind !== void 0) inputs.bind = bind;
       const compId = `cmp_${id2}`;
       computations[compId] = { id: compId, op: "dynamics.expression", inputs, outputs: [id2] };
       variables[id2] = { type: "number", value: 0 };
       origins.set(id2, "expression");
       known.add(id2);
-    } else if (compute.type === "series") {
-      if (typeof compute.source !== "string") {
+    } else if (compute2.type === "series") {
+      if (typeof compute2.source !== "string") {
         fail("INVALID_COMPUTE", `${base}/source`, "series source must be a variable name");
       }
-      if (!known.has(compute.source) || !isArrayOrigin(origins.get(compute.source))) {
-        fail("INVALID_SOURCE", `${base}/source`, `series source "${compute.source}" must be a known compute output array`, arrayHint());
+      if (!known.has(compute2.source) || !isArrayOrigin(origins.get(compute2.source))) {
+        fail("INVALID_SOURCE", `${base}/source`, `series source "${compute2.source}" must be a known compute output array`, arrayHint());
       }
-      if (typeof compute.expression !== "string") {
+      if (typeof compute2.expression !== "string") {
         fail("INVALID_COMPUTE", `${base}/expression`, "series compute requires an expression string");
       }
-      const variable = compute.variable ?? "x";
+      const variable = compute2.variable ?? "x";
       if (typeof variable !== "string" || !LOCAL_NAME_PATTERN.test(variable) || FORBIDDEN_LOCAL_NAMES.has(variable)) {
         fail("INVALID_VARIABLE", `${base}/variable`, `Invalid variable name "${String(variable)}"`);
       }
-      const ast = parseOrFail(compute.expression, `${base}/expression`);
+      const ast = parseOrFail(compute2.expression, `${base}/expression`);
       checkExpression(ast, /* @__PURE__ */ new Set([variable]), `${base}/expression`, id2, "expression");
       const compId = `cmp_${id2}`;
       computations[compId] = {
         id: compId,
         op: "dynamics.series",
-        inputs: { source: compute.source, expression: compute.expression, variable },
+        inputs: { source: compute2.source, expression: compute2.expression, variable },
         outputs: [id2]
       };
       variables[id2] = { type: "array", value: [] };
       origins.set(id2, "series");
       known.add(id2);
-    } else if (compute.type === "sample") {
-      if (typeof compute.expression !== "string") {
+    } else if (compute2.type === "sample") {
+      if (typeof compute2.expression !== "string") {
         fail("INVALID_COMPUTE", `${base}/expression`, "sample compute requires an expression string");
       }
-      const variable = compute.variable ?? "x";
+      const variable = compute2.variable ?? "x";
       if (typeof variable !== "string" || !LOCAL_NAME_PATTERN.test(variable) || FORBIDDEN_LOCAL_NAMES.has(variable)) {
         fail("INVALID_VARIABLE", `${base}/variable`, `Invalid variable name "${String(variable)}"`);
       }
-      const ast = parseOrFail(compute.expression, `${base}/expression`);
+      const ast = parseOrFail(compute2.expression, `${base}/expression`);
       checkExpression(ast, /* @__PURE__ */ new Set([variable]), `${base}/expression`, id2, "expression");
-      const domain = compute.domain;
-      if (!Array.isArray(domain) || domain.length !== 2 || typeof domain[0] !== "number" || typeof domain[1] !== "number" || !Number.isFinite(domain[0]) || !Number.isFinite(domain[1])) {
+      const domain2 = compute2.domain;
+      if (!Array.isArray(domain2) || domain2.length !== 2 || typeof domain2[0] !== "number" || typeof domain2[1] !== "number" || !Number.isFinite(domain2[0]) || !Number.isFinite(domain2[1])) {
         fail("INVALID_DOMAIN", `${base}/domain`, "sample domain must be [a, b] finite numbers");
       }
-      if (!(domain[0] < domain[1])) {
-        fail("INVALID_DOMAIN", `${base}/domain`, `sample domain must satisfy a < b (got [${domain[0]}, ${domain[1]}])`);
+      if (!(domain2[0] < domain2[1])) {
+        fail("INVALID_DOMAIN", `${base}/domain`, `sample domain must satisfy a < b (got [${domain2[0]}, ${domain2[1]}])`);
       }
-      const samplesRaw = compute.samples ?? DEFAULT_SAMPLE_COUNT;
+      const samplesRaw = compute2.samples ?? DEFAULT_SAMPLE_COUNT;
       if (typeof samplesRaw !== "number" || !Number.isFinite(samplesRaw)) {
         fail("INVALID_SAMPLES", `${base}/samples`, "samples must be a finite number");
       }
@@ -21890,18 +22064,19 @@ function lowerDynamics(spec) {
       computations[compId] = {
         id: compId,
         op: "dynamics.sample",
-        inputs: { expression: compute.expression, variable, domain: [domain[0], domain[1]], samples },
+        inputs: { expression: compute2.expression, variable, domain: [domain2[0], domain2[1]], samples },
         outputs: [id2]
       };
       variables[id2] = { type: "array", value: [] };
       origins.set(id2, "sample");
       known.add(id2);
     } else {
-      fail("INVALID_COMPUTE_TYPE", `${base}/type`, `Unsupported compute type "${String(compute.type)}"`);
+      fail("INVALID_COMPUTE_TYPE", `${base}/type`, `Unsupported compute type "${String(compute2.type)}"`);
     }
   });
-  const views = spec.views ?? [];
-  views.forEach((view, index) => {
+  const views2 = spec.views ?? [];
+  views2.forEach((view, index) => {
+    var _a3, _b3;
     const base = `/views/${index}`;
     const id2 = validateId(view.id, `${base}/id`);
     if (nodeIds.has(id2)) {
@@ -21909,7 +22084,43 @@ function lowerDynamics(spec) {
     }
     nodeIds.add(id2);
     const label = view.label ?? id2;
-    if (view.type === "function_plot") {
+    if (view.type === "vector_diagram") {
+      if (!validateVectorScene(view.scene)) {
+        const err2 = (_a3 = validateVectorScene.errors) == null ? void 0 : _a3[0];
+        fail("INVALID_VECTOR_SCENE", `${base}/scene${(err2 == null ? void 0 : err2.instancePath) ?? ""}`, (err2 == null ? void 0 : err2.message) ?? "Invalid vector scene");
+      }
+      const scale = Math.min(1, 900 / view.scene.width, 1200 / view.scene.height);
+      const node = {
+        id: id2,
+        type: "diagram.vector",
+        kind: "view",
+        label,
+        props: { label, scene: view.scene },
+        bindings: {},
+        measure: { kind: "view", variant: "vector_diagram", label },
+        size: { width: Math.max(100, Math.round(view.scene.width * scale)), height: Math.max(60, Math.round(view.scene.height * scale)) }
+      };
+      if (view.group !== void 0) node.group = view.group;
+      nodes2.push(node);
+      bindings[id2] = {};
+    } else if (view.type === "text_block" || view.type === "math_block") {
+      if (typeof view.text !== "string" || !view.text.trim() || view.text.length > 12e3)
+        fail("INVALID_VIEW", `${base}/text`, "Text and math blocks require 1–12000 characters");
+      const math = view.type === "math_block";
+      const node = {
+        id: id2,
+        type: math ? "rich.latex" : "rich.markdown",
+        kind: "view",
+        label,
+        props: math ? { label, tex: view.text, displayMode: true } : { label, markdown: view.text },
+        bindings: {},
+        measure: { kind: "view", variant: view.type, label },
+        size: { width: 720, height: math ? 90 : Math.min(1e3, 48 + Math.ceil(view.text.length / 65) * 24 + (((_b3 = view.text.match(/\n/g)) == null ? void 0 : _b3.length) ?? 0) * 20) }
+      };
+      if (view.group !== void 0) node.group = view.group;
+      nodes2.push(node);
+      bindings[id2] = {};
+    } else if (view.type === "function_plot") {
       const variable = view.variable ?? "x";
       if (typeof variable !== "string" || !LOCAL_NAME_PATTERN.test(variable) || FORBIDDEN_LOCAL_NAMES.has(variable)) {
         fail("INVALID_VARIABLE", `${base}/variable`, `Invalid variable name "${String(variable)}"`);
@@ -21922,15 +22133,15 @@ function lowerDynamics(spec) {
       let xMin = -5;
       let xMax = 5;
       if (view.domain !== void 0) {
-        const domain = view.domain;
-        if (!Array.isArray(domain) || domain.length !== 2 || typeof domain[0] !== "number" || typeof domain[1] !== "number" || !Number.isFinite(domain[0]) || !Number.isFinite(domain[1])) {
+        const domain2 = view.domain;
+        if (!Array.isArray(domain2) || domain2.length !== 2 || typeof domain2[0] !== "number" || typeof domain2[1] !== "number" || !Number.isFinite(domain2[0]) || !Number.isFinite(domain2[1])) {
           fail("INVALID_DOMAIN", `${base}/domain`, "function_plot domain must be [xMin, xMax] finite numbers");
         }
-        if (!(domain[0] < domain[1])) {
-          fail("INVALID_DOMAIN", `${base}/domain`, `function_plot domain must satisfy xMin < xMax (got [${domain[0]}, ${domain[1]}])`);
+        if (!(domain2[0] < domain2[1])) {
+          fail("INVALID_DOMAIN", `${base}/domain`, `function_plot domain must satisfy xMin < xMax (got [${domain2[0]}, ${domain2[1]}])`);
         }
-        xMin = domain[0];
-        xMax = domain[1];
+        xMin = domain2[0];
+        xMax = domain2[1];
       }
       if (view.overlay !== void 0) {
         if (!known.has(view.overlay) || !isArrayOrigin(origins.get(view.overlay))) {
@@ -21950,7 +22161,42 @@ function lowerDynamics(spec) {
         measure: { kind: "view", variant: "function_plot", label }
       };
       if (view.group !== void 0) node.group = view.group;
-      nodes.push(node);
+      nodes2.push(node);
+      bindings[id2] = viewBindings;
+    } else if (view.type === "category_chart") {
+      if (!Array.isArray(view.labels) || !Array.isArray(view.values) || view.labels.length < 2 || view.labels.length > 200 || view.labels.length !== view.values.length || !view.labels.every((v) => typeof v === "string" && v.trim().length > 0) || new Set(view.labels).size !== view.labels.length) {
+        fail("INVALID_VIEW", base, "category_chart requires 2–200 unique labels and the same number of value expressions");
+      }
+      view.values.forEach((value, i) => {
+        const path2 = `${base}/values/${i}`;
+        checkExpression(parseOrFail(value, path2), /* @__PURE__ */ new Set(), path2, null, "category value");
+      });
+      const seriesVar = `${id2}__values`;
+      const compId = `cmp_${id2}__values`;
+      if (Object.prototype.hasOwnProperty.call(variables, seriesVar) || allComputeIds.has(seriesVar)) {
+        fail("DUPLICATE_VARIABLE", `${base}/id`, `Synthesized variable "${seriesVar}" collides with an existing variable`);
+      }
+      variables[seriesVar] = { type: "array", value: [] };
+      origins.set(seriesVar, "series");
+      known.add(seriesVar);
+      computations[compId] = {
+        id: compId,
+        op: "math.expression",
+        inputs: { expression: "[" + view.values.map((v) => `(${v})`).join(",") + "]" },
+        outputs: [seriesVar]
+      };
+      const viewBindings = { data: seriesVar };
+      const node = {
+        id: id2,
+        type: "display.line",
+        kind: "view",
+        label,
+        props: { label, x: "x", y: "y", categoryLabels: view.labels },
+        bindings: viewBindings,
+        measure: { kind: "view", variant: "line_chart", label }
+      };
+      if (view.group !== void 0) node.group = view.group;
+      nodes2.push(node);
       bindings[id2] = viewBindings;
     } else if (view.type === "line_chart") {
       if (typeof view.data !== "string") {
@@ -22008,7 +22254,7 @@ function lowerDynamics(spec) {
         measure: { kind: "view", variant: "line_chart", label }
       };
       if (view.group !== void 0) node.group = view.group;
-      nodes.push(node);
+      nodes2.push(node);
       bindings[id2] = viewBindings;
     } else if (view.type === "metric") {
       if (typeof view.value !== "string" || view.value.trim() === "") {
@@ -22052,13 +22298,13 @@ function lowerDynamics(spec) {
         measure: { kind: "metric", variant: "metric", label }
       };
       if (view.group !== void 0) node.group = view.group;
-      nodes.push(node);
+      nodes2.push(node);
       bindings[id2] = viewBindings;
     } else {
       fail("INVALID_VIEW_TYPE", `${base}/type`, `Unsupported view type "${String(view.type)}"`);
     }
   });
-  return { nodes, variables, computations, bindings, edges: [], warnings };
+  return { nodes: nodes2, variables, computations, bindings, edges: [], warnings };
 }
 const round2 = (n) => Math.round(n * 100) / 100;
 function toDiagnostic(code2, path2, message, hint) {
@@ -22103,7 +22349,7 @@ async function compileIntent(input, options = {}) {
   const totalStart = Date.now();
   const limits = options.limits ?? {};
   const { value, bytes } = parseIntentInput(input, limits);
-  const intent = validateIntent(value, limits);
+  const intent = validateIntent(normalizeIntent(value), limits);
   if (options.documentId !== void 0 && !ID_PATTERN.test(options.documentId)) {
     throw new IntentError(`Invalid documentId "${options.documentId}"`, [toDiagnostic("INVALID_DOCUMENT_ID", "/documentId", `documentId must match ${ID_PATTERN.source}`)]);
   }
@@ -22158,7 +22404,7 @@ async function compileIntent(input, options = {}) {
   intent.groups.forEach((g, i) => groupSizeById.set(g.id, groupSizes[i]));
   const measureMs = Date.now() - measureStart;
   const layoutStart = Date.now();
-  const direction = intent.layout.direction;
+  const direction2 = intent.layout.direction;
   const layoutNodes = planned.map((n) => ({
     id: n.id,
     size: sizeById.get(n.id),
@@ -22169,7 +22415,7 @@ async function compileIntent(input, options = {}) {
     kind: n.kind
   }));
   const layoutResult = await layoutGraph({
-    direction,
+    direction: direction2,
     nodes: layoutNodes,
     groups: intent.groups.map((g) => ({ id: g.id, label: g.label, ...g.parent ? { parent: g.parent } : {} })),
     edges: intent.edges.map((e) => ({ id: e.id, from: e.from, to: e.to })),
@@ -22295,7 +22541,7 @@ async function compileIntent(input, options = {}) {
     layoutMs,
     routeMs,
     totalMs: Date.now() - totalStart,
-    direction
+    direction: direction2
   };
   return { document: doc, warnings, stats };
 }
@@ -22366,7 +22612,7 @@ const CANVAS_TOOLS = [
       const scope2 = str(args.scope, "summary");
       if (scope2 === "snapshot") return { revision: doc.revision, snapshot: doc };
       const includeLayout = args.includeLayout !== false;
-      const nodes = scope2 === "nodes" ? Object.values(doc.nodes).filter((n) => !args.nodeIds || args.nodeIds.includes(n.id)) : Object.values(doc.nodes);
+      const nodes2 = scope2 === "nodes" ? Object.values(doc.nodes).filter((n) => !args.nodeIds || args.nodeIds.includes(n.id)) : Object.values(doc.nodes);
       return {
         revision: doc.revision,
         title: doc.title,
@@ -22378,7 +22624,7 @@ const CANVAS_TOOLS = [
           annotationCount: Object.keys(doc.annotations).length,
           theme: doc.theme.preset,
           presentationSuggestion: ((_a2 = doc.metadata.description) == null ? void 0 : _a2.includes("inline")) ? "inline" : "workspace",
-          nodes: nodes.slice(0, 500).map((n) => ({
+          nodes: nodes2.slice(0, 500).map((n) => ({
             id: n.id,
             type: n.type,
             label: summarizeNode(n),
@@ -22387,7 +22633,7 @@ const CANVAS_TOOLS = [
             locked: n.locked,
             hidden: n.hidden
           })),
-          truncated: nodes.length > 500
+          truncated: nodes2.length > 500
         }
       };
     }
@@ -22460,14 +22706,14 @@ const CANVAS_TOOLS = [
       const doc = await ctx.engine.read(id2, `agent:${ctx.sessionId}`);
       const selectedIds = ctx.selection.get(id2) ?? [];
       const sel = new Set(selectedIds);
-      const nodes = Object.fromEntries(selectedIds.map((nid) => [nid, doc.nodes[nid]]).filter((entry) => Boolean(entry[1])));
-      const edges = Object.values(doc.edges).filter((e) => sel.has(e.source.nodeId) || sel.has(e.target.nodeId));
-      const varNames = new Set(Object.values(nodes).flatMap((n) => Object.values(n.bindings).map((v) => v.split(".")[0])));
+      const nodes2 = Object.fromEntries(selectedIds.map((nid) => [nid, doc.nodes[nid]]).filter((entry) => Boolean(entry[1])));
+      const edges2 = Object.values(doc.edges).filter((e) => sel.has(e.source.nodeId) || sel.has(e.target.nodeId));
+      const varNames = new Set(Object.values(nodes2).flatMap((n) => Object.values(n.bindings).map((v) => v.split(".")[0])));
       const computations = Object.values(doc.computations).filter((c) => c.outputs.some((o) => varNames.has(o)));
       for (const c of computations) for (const dep of Object.keys(c.inputs)) if (typeof c.inputs[dep] === "string" && doc.variables[c.inputs[dep]]) varNames.add(c.inputs[dep]);
       const variables = Object.fromEntries([...varNames].filter((v) => doc.variables[v]).map((v) => [v, doc.variables[v]]));
       const annotations = Object.values(doc.annotations).filter((a) => a.targetId && sel.has(a.targetId));
-      const sourceIds = new Set(Object.values(nodes).flatMap((n) => n.sourceIds));
+      const sourceIds = new Set(Object.values(nodes2).flatMap((n) => n.sourceIds));
       const sources = Object.fromEntries(Object.entries(doc.sources).filter(([k]) => sourceIds.has(k)));
       const cursor = ctx.selectionCursor.get(id2) ?? 0;
       const since = ctx.engine.getEvents(id2, cursor, 100);
@@ -22478,7 +22724,7 @@ const CANVAS_TOOLS = [
         selectionRevision,
         stale: doc.revision !== selectionRevision,
         changesSinceSelection: since.events.map((e) => ({ eventId: e.eventId, revision: e.revision, actor: e.actor, kind: e.kind, payload: e.payload })),
-        context: { nodes, edges, variables, computations, annotations, sources, boundaryCount: edges.filter((e) => !(sel.has(e.source.nodeId) && sel.has(e.target.nodeId))).length }
+        context: { nodes: nodes2, edges: edges2, variables, computations, annotations, sources, boundaryCount: edges2.filter((e) => !(sel.has(e.source.nodeId) && sel.has(e.target.nodeId))).length }
       };
     }
   },
@@ -22574,15 +22820,15 @@ const CANVAS_TOOLS = [
   },
   {
     name: "canvas_create_intent",
-    description: "Create the complete requested canvas in one call. intent is a YAML/JSON string or object with version: 1, title, and content. Diagrams use layout.direction (LR or TB), nodes (id, label, description), edges (from, to). Interactive dashboards use layout.direction dashboard, controls (id, type, min, max, step, default), compute (id, type expression, expression), and views (id, type metric with value, function_plot with expression, or line_chart with data and y). Use unique IDs and reference them in expressions. Include all requested controls and views. Set presentation inline for conversation display. Generate directly from the request using this tool schema. Do not inspect files, create temporary schema dumps, or launch browsers to verify rendering. On validation failure repair the reported paths and retry once. On success the host renders the canvas; summarize briefly and stop.",
+    description: "Create an interactive canvas from the user request in one call. Submit a version 1 intent with flat layout and nodes/edges or controls/compute/views. Views can combine text_block, math_block, vector_diagram, category_chart, function_plot, line_chart and metric. A vector_diagram scene contains width, height and typed path, line, rect, ellipse or text elements. Use inline presentation for conversation display. Layout, validation and rendering are handled by the tool.",
     parameters: {
       type: "object",
       additionalProperties: false,
       required: ["intent"],
       properties: {
         title: { type: "string", minLength: 1, maxLength: 512, description: "Optional document title override" },
-        labels: { type: "object", additionalProperties: { type: "string", minLength: 1, maxLength: 256 }, description: "Optional labels keyed by control or view id" },
-        intent: { type: ["string", "object"], description: "Complete version 1 intent as YAML, JSON text, or object. Include version, title, and nodes or controls/views. Supply the actual requested content in this call." },
+        labels: { type: "object", additionalProperties: { type: "string", minLength: 1, maxLength: 256 }, description: "Optional labels keyed by existing node, group, control, compute or view ID. Prefer labels on each item." },
+        intent: { anyOf: [INTENT_DOCUMENT_V1_SCHEMA, { type: "string" }], description: "Version 1 intent object, or YAML/JSON text for existing clients." },
         presentation: { enum: ["inline", "workspace"], description: "Suggested presentation; user preference always wins" }
       }
     },
@@ -22590,21 +22836,22 @@ const CANVAS_TOOLS = [
     async execute(args, ctx) {
       let compiled;
       try {
-        const intent = args.intent;
+        const parsed = parseIntentInput(args.intent);
+        const normalized = normalizeIntent(parsed.value);
         if (args.title !== void 0 || args.labels !== void 0) {
-          if (typeof intent === "string") throw new CanvasToolError("INVALID_ARGS", "Title and label overrides require an intent object", false);
-          const editable = structuredClone(intent);
+          if (!normalized || typeof normalized !== "object" || Array.isArray(normalized)) throw new CanvasToolError("INVALID_ARGS", "Intent must be an object", false);
+          const editable = normalized;
           if (typeof args.title === "string") editable.title = args.title;
           const labels = args.labels ?? {};
-          const items2 = [...editable.controls ?? [], ...editable.views ?? []];
+          const items2 = [editable.groups, editable.nodes, editable.controls, editable.compute, editable.views].flatMap((list2) => Array.isArray(list2) ? list2 : []);
           for (const [id2, label] of Object.entries(labels)) {
-            const item = items2.find((x) => x.id === id2);
-            if (!item) throw new CanvasToolError("INVALID_ARGS", "Unknown label id: " + id2, false);
+            const item = items2.find((x) => x && x.id === id2);
+            if (!item) throw new CanvasToolError("UNKNOWN_LABEL_ID", "Unknown label id: " + id2 + ". Available IDs: " + items2.map((x) => x == null ? void 0 : x.id).filter(Boolean).join(", "), false);
             item.label = label;
           }
           compiled = await compileIntent(editable, { now: (/* @__PURE__ */ new Date()).toISOString() });
         } else {
-          compiled = await compileIntent(intent, { now: (/* @__PURE__ */ new Date()).toISOString() });
+          compiled = await compileIntent(normalized, { now: (/* @__PURE__ */ new Date()).toISOString() });
         }
       } catch (e) {
         if (e instanceof IntentError) {
@@ -22623,7 +22870,7 @@ const CANVAS_TOOLS = [
         id: doc.id,
         revision: doc.revision,
         title: doc.title,
-        presentation: args.presentation === "inline" ? "inline" : "workspace",
+        presentation: args.presentation === "workspace" ? "workspace" : "inline",
         warnings: compiled.warnings,
         stats: compiled.stats
       };
@@ -22640,8 +22887,9 @@ async function callCanvasTool(name2, args, ctx) {
   const tool = getCanvasTool(name2);
   if (!tool) return { ok: false, error: { code: "UNKNOWN_TOOL", message: `Unknown canvas tool "${name2}"`, retryable: false } };
   const validator = validators.get(name2);
+  const objectIntent = name2 === "canvas_create_intent" && typeof args.intent === "object" && args.intent !== null;
   if (!validator(args)) {
-    const detail = (_a2 = validator.errors) == null ? void 0 : _a2.filter((e) => e.keyword !== "oneOf" && e.keyword !== "not").map((e) => `${e.instancePath || "/"} ${e.message}${e.keyword === "additionalProperties" ? `: ${String(e.params.additionalProperty)}` : ""}`).join("; ");
+    const detail = (_a2 = validator.errors) == null ? void 0 : _a2.filter((e) => e.keyword !== "oneOf" && e.keyword !== "not" && !(objectIntent && e.instancePath === "/intent" && (e.keyword === "anyOf" || e.keyword === "type"))).slice(0, 8).map((e) => `${e.instancePath || "/"} ${e.message}${e.keyword === "additionalProperties" ? `: ${String(e.params.additionalProperty)}` : ""}`).join("; ");
     const hint = name2 === "canvas_create_intent" ? " Provide an intent generated from the request." : "";
     return { ok: false, error: { code: "INVALID_ARGS", message: (detail || "Provide an intent generated from the request.") + hint, retryable: false } };
   }
@@ -22653,7 +22901,7 @@ async function callCanvasTool(name2, args, ctx) {
     return { ok: false, error: { code: "TOOL_EXECUTION_ERROR", message: e.message, retryable: true } };
   }
 }
-const CANVAS_TOOL_SCHEMA_VERSION = "recipe-v1";
+const CANVAS_TOOL_SCHEMA_VERSION = "canvas-intent-v3";
 function registerCanvasRoute(connection, engine, bridgeUrl, bridgeToken, sessions2, contexts) {
   const json = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
   async function bridge(path2, body) {
@@ -22750,7 +22998,7 @@ function registerCanvasRoute(connection, engine, bridgeUrl, bridgeToken, session
     }
   } });
 }
-const version = "1.0.2";
+const version = "1.0.4";
 const release = {
   version
 };
@@ -24003,7 +24251,7 @@ class DocumentEngine {
         return null;
       }
     };
-    const cleanList = (list) => (Array.isArray(list) ? list.map(cleanEntry).filter((e) => Boolean(e)) : []).slice(-max);
+    const cleanList = (list2) => (Array.isArray(list2) ? list2.map(cleanEntry).filter((e) => Boolean(e)) : []).slice(-max);
     this.undoStack.set(documentId, cleanList(history == null ? void 0 : history.undo));
     this.redoStack.set(documentId, cleanList(history == null ? void 0 : history.redo));
     const writers = /* @__PURE__ */ new Map();
@@ -24059,8 +24307,8 @@ class DocumentEngine {
     if (log2.length > 200) log2.shift();
     this.txLog.set(next2.id, log2);
     const seq2 = ++this.seq;
-    const list = this.events.get(next2.id) ?? [];
-    list.push({
+    const list2 = this.events.get(next2.id) ?? [];
+    list2.push({
       seq: seq2,
       event: {
         eventId: `evt-${seq2}`,
@@ -24072,8 +24320,8 @@ class DocumentEngine {
         payload: { transactionId: tx.id, affectedObjects: affected, operationCount: tx.operations.length }
       }
     });
-    if (list.length > 2e3) list.shift();
-    this.events.set(next2.id, list);
+    if (list2.length > 2e3) list2.shift();
+    this.events.set(next2.id, list2);
     if (history) {
       this.undoStack.set(next2.id, history.undo.map((e) => clone(e)));
       this.redoStack.set(next2.id, history.redo.map((e) => clone(e)));
@@ -24282,8 +24530,8 @@ class DocumentEngine {
     return { undoDepth: (this.undoStack.get(documentId) ?? []).length, redoDepth: (this.redoStack.get(documentId) ?? []).length };
   }
   getEvents(documentId, cursor = 0, limit = 100) {
-    const list = (this.events.get(documentId) ?? []).filter((e) => e.seq > cursor);
-    const sliced = list.slice(0, Math.min(Math.max(limit, 1), 500));
+    const list2 = (this.events.get(documentId) ?? []).filter((e) => e.seq > cursor);
+    const sliced = list2.slice(0, Math.min(Math.max(limit, 1), 500));
     return { events: sliced.map((e) => clone(e.event)), nextCursor: sliced.length ? sliced[sliced.length - 1].seq : cursor };
   }
   getEventCursor(documentId) {

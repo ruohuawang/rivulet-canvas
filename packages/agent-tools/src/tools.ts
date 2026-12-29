@@ -3,7 +3,7 @@ import { canonicalJson, createEmptyDocument, parseAndValidateImport, serializeYa
 import { summarizeNode, getPorts } from '@rcp/components/catalog';
 import { recomputeDocument } from '@rcp/runtime';
 import { buildClipboardPayload, packRcanvas, remapDocumentIds, CANVAS_MIME } from '@rcp/clipboard';
-import { compileIntent, IntentError } from '@rcp/intent';
+import { compileIntent, IntentError, INTENT_DOCUMENT_V1_SCHEMA, normalizeIntent, parseIntentInput } from '@rcp/intent';
 import { CanvasToolError, checkDocumentAccess, type CanvasTool, type ToolCallResult, type ToolContext } from './types';
 
 function str(v: Json | undefined, fallback: string): string {
@@ -250,13 +250,13 @@ export const CANVAS_TOOLS: CanvasTool[] = [
   },
   {
     name: 'canvas_create_intent',
-    description: 'Create the complete requested canvas in one call. intent is a YAML/JSON string or object with version: 1, title, and content. Diagrams use layout.direction (LR or TB), nodes (id, label, description), edges (from, to). Interactive dashboards use layout.direction dashboard, controls (id, type, min, max, step, default), compute (id, type expression, expression), and views (id, type metric with value, function_plot with expression, or line_chart with data and y). Use unique IDs and reference them in expressions. Include all requested controls and views. Set presentation inline for conversation display. Generate directly from the request using this tool schema. Do not inspect files, create temporary schema dumps, or launch browsers to verify rendering. On validation failure repair the reported paths and retry once. On success the host renders the canvas; summarize briefly and stop.',
+    description: 'Create an interactive canvas from the user request in one call. Submit a version 1 intent with flat layout and nodes/edges or controls/compute/views. Views can combine text_block, math_block, vector_diagram, category_chart, function_plot, line_chart and metric. A vector_diagram scene contains width, height and typed path, line, rect, ellipse or text elements. Use inline presentation for conversation display. Layout, validation and rendering are handled by the tool.',
     parameters: {
       type: 'object', additionalProperties: false, required: ['intent'],
       properties: {
         title: { type: 'string', minLength: 1, maxLength: 512, description: 'Optional document title override' },
-        labels: { type: 'object', additionalProperties: { type: 'string', minLength: 1, maxLength: 256 }, description: 'Optional labels keyed by control or view id' },
-        intent: { type: ['string', 'object'], description: 'Complete version 1 intent as YAML, JSON text, or object. Include version, title, and nodes or controls/views. Supply the actual requested content in this call.' },
+        labels: { type: 'object', additionalProperties: { type: 'string', minLength: 1, maxLength: 256 }, description: 'Optional labels keyed by existing node, group, control, compute or view ID. Prefer labels on each item.' },
+        intent: { anyOf: [INTENT_DOCUMENT_V1_SCHEMA, { type: 'string' }], description: 'Version 1 intent object, or YAML/JSON text for existing clients.' },
         presentation: { enum: ['inline', 'workspace'], description: 'Suggested presentation; user preference always wins' },
       },
     },
@@ -264,21 +264,23 @@ export const CANVAS_TOOLS: CanvasTool[] = [
     async execute(args, ctx) {
       let compiled;
       try {
-        const intent = args.intent;
+        const parsed = parseIntentInput(args.intent);
+        const normalized = normalizeIntent(parsed.value);
         if (args.title !== undefined || args.labels !== undefined) {
-          if (typeof intent === 'string') throw new CanvasToolError('INVALID_ARGS', 'Title and label overrides require an intent object', false);
-          const editable = structuredClone(intent) as unknown as import('@rcp/intent').IntentDocumentV1;
+          if (!normalized || typeof normalized !== 'object' || Array.isArray(normalized)) throw new CanvasToolError('INVALID_ARGS', 'Intent must be an object', false);
+          const editable = normalized as import('@rcp/intent').IntentDocumentV1;
           if (typeof args.title === 'string') editable.title = args.title;
           const labels = (args.labels ?? {}) as Record<string, string>;
-          const items = [...(editable.controls ?? []), ...(editable.views ?? [])];
+          const items = [editable.groups, editable.nodes, editable.controls, editable.compute, editable.views]
+            .flatMap(list => Array.isArray(list) ? list : []);
           for (const [id, label] of Object.entries(labels)) {
-            const item = items.find(x => x.id === id);
-            if (!item) throw new CanvasToolError('INVALID_ARGS', 'Unknown label id: ' + id, false);
+            const item = items.find(x => x && x.id === id);
+            if (!item) throw new CanvasToolError('UNKNOWN_LABEL_ID', 'Unknown label id: ' + id + '. Available IDs: ' + items.map(x => x?.id).filter(Boolean).join(', '), false);
             item.label = label;
           }
           compiled = await compileIntent(editable, { now: new Date().toISOString() });
         } else {
-          compiled = await compileIntent(intent, { now: new Date().toISOString() });
+          compiled = await compileIntent(normalized, { now: new Date().toISOString() });
         }
       } catch (e) {
         if (e instanceof IntentError) {
@@ -297,7 +299,7 @@ export const CANVAS_TOOLS: CanvasTool[] = [
         id: doc.id,
         revision: doc.revision,
         title: doc.title,
-        presentation: args.presentation === 'inline' ? 'inline' : 'workspace',
+        presentation: args.presentation === 'workspace' ? 'workspace' : 'inline',
         warnings: compiled.warnings as unknown as Json,
         stats: compiled.stats as unknown as Json,
       };
@@ -316,8 +318,11 @@ export async function callCanvasTool(name: string, args: Record<string, Json>, c
   const tool = getCanvasTool(name);
   if (!tool) return { ok: false, error: { code: 'UNKNOWN_TOOL', message: `Unknown canvas tool "${name}"`, retryable: false } };
   const validator = validators.get(name)!;
+  const objectIntent = name === 'canvas_create_intent' && typeof args.intent === 'object' && args.intent !== null;
   if (!validator(args)) {
-    const detail = validator.errors?.filter(e => e.keyword !== 'oneOf' && e.keyword !== 'not')
+    const detail = validator.errors?.filter(e => e.keyword !== 'oneOf' && e.keyword !== 'not' &&
+      !(objectIntent && e.instancePath === '/intent' && (e.keyword === 'anyOf' || e.keyword === 'type')))
+      .slice(0, 8)
       .map(e => `${e.instancePath || '/'} ${e.message}${e.keyword === 'additionalProperties' ? `: ${String(e.params.additionalProperty)}` : ''}`).join('; ');
     const hint = name === 'canvas_create_intent' ? ' Provide an intent generated from the request.' : '';
     return { ok: false, error: { code: 'INVALID_ARGS', message: (detail || 'Provide an intent generated from the request.') + hint, retryable: false } };

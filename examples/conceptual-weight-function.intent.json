@@ -1,0 +1,314 @@
+{
+  "version": 1,
+  "title": "权重空间与统计功能空间",
+  "views": [
+    {
+      "id": "intro",
+      "type": "text_block",
+      "text": "对权重施加扰动，统计功能的局部变化可以用一阶和二阶项描述。"
+    },
+    {
+      "id": "expansion",
+      "type": "math_block",
+      "text": "\\Phi(\\theta+u)=\\Phi(\\theta)+Ju+\\frac{1}{2}H[u,u]+O(\\|u\\|^3)"
+    },
+    {
+      "id": "mapping",
+      "type": "vector_diagram",
+      "label": "权重扰动到统计响应的概念示意",
+      "scene": {
+        "width": 800,
+        "height": 480,
+        "elements": [
+          {
+            "type": "text",
+            "x": 175,
+            "y": 36,
+            "text": "权重空间 Θ",
+            "fontSize": 24,
+            "anchor": "middle"
+          },
+          {
+            "type": "text",
+            "x": 610,
+            "y": 36,
+            "text": "功能空间 ℱ",
+            "fontSize": 24,
+            "anchor": "middle"
+          },
+          {
+            "type": "mesh",
+            "points": [
+              [
+                48,
+                75
+              ],
+              [
+                162,
+                75
+              ],
+              [
+                276,
+                75
+              ],
+              [
+                66,
+                192.5
+              ],
+              [
+                180,
+                192.5
+              ],
+              [
+                294,
+                192.5
+              ],
+              [
+                84,
+                310
+              ],
+              [
+                198,
+                310
+              ],
+              [
+                312,
+                310
+              ]
+            ],
+            "rows": 6,
+            "cols": 6,
+            "stroke": "grid",
+            "strokeWidth": 1.4
+          },
+          {
+            "type": "line",
+            "x1": 164,
+            "y1": 193,
+            "x2": 103,
+            "y2": 133,
+            "stroke": "muted",
+            "strokeWidth": 3
+          },
+          {
+            "type": "line",
+            "x1": 164,
+            "y1": 193,
+            "x2": 253,
+            "y2": 125,
+            "stroke": "muted",
+            "strokeWidth": 3
+          },
+          {
+            "type": "line",
+            "x1": 164,
+            "y1": 193,
+            "x2": 201,
+            "y2": 275,
+            "stroke": "muted",
+            "strokeWidth": 3,
+            "arrow": true
+          },
+          {
+            "type": "ellipse",
+            "cx": 164,
+            "cy": 193,
+            "rx": 7,
+            "ry": 7,
+            "fill": "muted",
+            "stroke": "muted"
+          },
+          {
+            "type": "text",
+            "x": 132,
+            "y": 216,
+            "text": "θ₀",
+            "fontSize": 20
+          },
+          {
+            "type": "line",
+            "x1": 326,
+            "y1": 192,
+            "x2": 407,
+            "y2": 192,
+            "stroke": "ink",
+            "strokeWidth": 3,
+            "arrow": true
+          },
+          {
+            "type": "text",
+            "x": 366,
+            "y": 177,
+            "text": "Φ",
+            "fontSize": 24,
+            "anchor": "middle"
+          },
+          {
+            "type": "mesh",
+            "points": [
+              [
+                455,
+                155
+              ],
+              [
+                570,
+                25
+              ],
+              [
+                685,
+                155
+              ],
+              [
+                477.5,
+                215
+              ],
+              [
+                592.5,
+                85
+              ],
+              [
+                707.5,
+                215
+              ],
+              [
+                500,
+                305
+              ],
+              [
+                615,
+                175
+              ],
+              [
+                730,
+                305
+              ]
+            ],
+            "rows": 5,
+            "cols": 5,
+            "fill": "#d8efeb",
+            "stroke": "teal",
+            "strokeWidth": 1.6
+          },
+          {
+            "type": "ellipse",
+            "cx": 590.15,
+            "cy": 157.81293754323528,
+            "rx": 5,
+            "ry": 5,
+            "fill": "teal",
+            "stroke": "teal"
+          },
+          {
+            "type": "line",
+            "x1": 590.15,
+            "y1": 157.81293754323528,
+            "x2": 648.15,
+            "y2": 133.81293754323528,
+            "stroke": "blue",
+            "strokeWidth": 3.5,
+            "arrow": true
+          },
+          {
+            "type": "line",
+            "x1": 590.15,
+            "y1": 157.81293754323528,
+            "x2": 568.15,
+            "y2": 99.81293754323528,
+            "stroke": "orange",
+            "strokeWidth": 3.5,
+            "arrow": true
+          },
+          {
+            "type": "path",
+            "d": "M 590.15,157.81 Q 625.15,186.81 660.15,156.81",
+            "stroke": "purple",
+            "strokeWidth": 3,
+            "dash": true
+          },
+          {
+            "type": "text",
+            "x": 653.15,
+            "y": 129.81293754323528,
+            "text": "Ju",
+            "fill": "blue",
+            "fontSize": 20
+          },
+          {
+            "type": "text",
+            "x": 553.15,
+            "y": 92.81293754323528,
+            "text": "Jv",
+            "fill": "orange",
+            "fontSize": 20
+          },
+          {
+            "type": "text",
+            "x": 635.15,
+            "y": 189.81293754323528,
+            "text": "H[u,v]",
+            "fill": "purple",
+            "fontSize": 17
+          },
+          {
+            "type": "text",
+            "x": 400,
+            "y": 355,
+            "text": "权重扰动映射到具有相关性和曲率的统计响应",
+            "fontSize": 20,
+            "anchor": "middle"
+          },
+          {
+            "type": "text",
+            "x": 400,
+            "y": 381,
+            "text": "概念示意，曲面维数与形状有待实验验证",
+            "fill": "muted",
+            "fontSize": 15,
+            "anchor": "middle"
+          },
+          {
+            "type": "line",
+            "x1": 24,
+            "y1": 402,
+            "x2": 776,
+            "y2": 402,
+            "stroke": "grid"
+          },
+          {
+            "type": "text",
+            "x": 30,
+            "y": 431,
+            "text": "Jacobian J · 局部响应",
+            "fontSize": 16
+          },
+          {
+            "type": "text",
+            "x": 410,
+            "y": 431,
+            "text": "Metric G · 编辑代价",
+            "fontSize": 16
+          },
+          {
+            "type": "text",
+            "x": 30,
+            "y": 460,
+            "text": "Hessian H · 二阶耦合",
+            "fontSize": 16
+          },
+          {
+            "type": "text",
+            "x": 410,
+            "y": 460,
+            "text": "Null space ker J · 一阶不变方向",
+            "fontSize": 16
+          }
+        ]
+      }
+    },
+    {
+      "id": "note",
+      "type": "text_block",
+      "text": "图中的曲面仅用于说明局部映射。具体的统计功能子空间与曲率需要通过实验估计。"
+    }
+  ]
+}

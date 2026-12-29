@@ -1,6 +1,6 @@
 import Ajv2020 from 'ajv/dist/2020.js';
 import type { ComponentDefinition, FieldDefinition, PortDefinition } from '@rcp/sdk';
-import type { Json, RcpNode, ValidationIssue } from '@rcp/protocol';
+import { VECTOR_SCENE_SCHEMA, type Json, type RcpNode, type ValidationIssue } from '@rcp/protocol';
 
 const DEFAULT_PORTS: PortDefinition[] = [
   { id: 'out', direction: 'out', side: 'auto', label: 'Output', dataType: 'any' },
@@ -58,6 +58,9 @@ function def(o: DefOpts): ComponentDefinition {
 const VALUE_FIELD: FieldDefinition = { key: 'value', label: 'Value', kind: 'number' };
 
 export const CATALOG: Record<string, ComponentDefinition> = {
+  'diagram.vector': def({ type: 'diagram.vector', category: 'primitive', label: 'Vector diagram', width: 720, height: 420,
+    properties: { scene: VECTOR_SCENE_SCHEMA }, defaultProps: { label: 'Vector diagram', scene: { width: 720, height: 420, elements: [] } },
+    fields: [TEXT_FIELD, { key: 'scene', label: 'Vector scene (JSON)', kind: 'json' }], capabilities: { rotatable: false } }),
   // ---- Primitives ----
   'primitive.rect': def({ type: 'primitive.rect', category: 'primitive', label: 'Rectangle', properties: { description: { type: 'string', maxLength: 2000 }, fill: { type: 'string' }, stroke: { type: 'string' }, strokeWidth: { type: 'number' }, radius: { type: 'number' }, opacity: { type: 'number' } }, defaultProps: { label: 'Rectangle', fill: 'var(--rc-surface)', stroke: 'var(--rc-organic)', strokeWidth: 1.5, radius: 12 }, fields: [TEXT_FIELD, { key: 'description', label: 'Description', kind: 'textarea' }, { key: 'fill', label: 'Fill', kind: 'color' }, { key: 'stroke', label: 'Stroke', kind: 'color' }] }),
   'primitive.ellipse': def({ type: 'primitive.ellipse', category: 'primitive', label: 'Ellipse', properties: { fill: { type: 'string' }, stroke: { type: 'string' }, strokeWidth: { type: 'number' } }, defaultProps: { label: 'Ellipse', fill: 'var(--rc-organic)', stroke: 'var(--rc-border)', strokeWidth: 1.5 }, fields: [TEXT_FIELD, COLOR_FIELD] }),
@@ -84,7 +87,7 @@ export const CATALOG: Record<string, ComponentDefinition> = {
   'control.point': def({ type: 'control.point', category: 'control', label: 'Draggable point', width: 48, height: 48, properties: { value: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 }, color: { type: 'string' } }, defaultProps: { label: 'Point', value: [0, 0], color: 'var(--rc-annotation)' }, fields: [COLOR_FIELD] }),
 
   // ---- Charts (Vega-Lite compiled) ----
-  'display.line': def({ type: 'display.line', category: 'chart', label: 'Line chart', width: 380, height: 240, properties: { x: { type: 'string' }, y: { type: 'string' }, unit: { type: 'string' }, data: { type: 'array', items: { type: 'object' } }, color: { type: 'string' }, xDomain: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 }, yDomain: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 }, seriesField: { type: 'string' } }, defaultProps: { label: 'Line chart', x: 'x', y: 'y', unit: '', color: 'var(--rc-organic)', data: [] }, fields: [TEXT_FIELD, { key: 'unit', label: 'Unit', kind: 'text' }], capabilities: { lazy: true } }),
+  'display.line': def({ type: 'display.line', category: 'chart', label: 'Line chart', width: 380, height: 240, properties: { categoryLabels: { type: 'array', items: { type: 'string' } }, x: { type: 'string' }, y: { type: 'string' }, unit: { type: 'string' }, data: { type: 'array', items: { type: 'object' } }, color: { type: 'string' }, xDomain: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 }, yDomain: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 }, seriesField: { type: 'string' } }, defaultProps: { label: 'Line chart', x: 'x', y: 'y', unit: '', color: 'var(--rc-organic)', data: [] }, fields: [TEXT_FIELD, { key: 'unit', label: 'Unit', kind: 'text' }], capabilities: { lazy: true } }),
   'display.scatter': def({ type: 'display.scatter', category: 'chart', label: 'Scatter plot', width: 340, height: 240, properties: { x: { type: 'string' }, y: { type: 'string' }, data: { type: 'array', items: { type: 'object' } }, color: { type: 'string' }, size: { type: 'number' } }, defaultProps: { label: 'Scatter', x: 'x', y: 'y', color: 'var(--rc-agent)', size: 48, data: [] }, fields: [TEXT_FIELD, COLOR_FIELD], capabilities: { lazy: true } }),
   'display.bar': def({ type: 'display.bar', category: 'chart', label: 'Bar chart', width: 340, height: 220, properties: { x: { type: 'string' }, y: { type: 'string' }, data: { type: 'array', items: { type: 'object' } }, color: { type: 'string' } }, defaultProps: { label: 'Bar chart', x: 'category', y: 'value', color: 'var(--rc-organic)', data: [] }, fields: [TEXT_FIELD, COLOR_FIELD], capabilities: { lazy: true } }),
   'display.heatmap': def({ type: 'display.heatmap', category: 'chart', label: 'Heatmap', width: 320, height: 220, properties: { rows: { type: 'number' }, cols: { type: 'number' }, values: { type: 'array', items: { type: 'number' } }, title: { type: 'string' } }, defaultProps: { label: 'Activation heatmap', rows: 4, cols: 8, values: [] }, fields: [TEXT_FIELD, { key: 'rows', label: 'Rows', kind: 'number' }, { key: 'cols', label: 'Cols', kind: 'number' }] }),

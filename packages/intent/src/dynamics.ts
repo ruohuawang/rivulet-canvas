@@ -1,4 +1,5 @@
-import { ID_PATTERN } from '@rcp/protocol';
+import { ID_PATTERN, VECTOR_SCENE_SCHEMA } from '@rcp/protocol';
+import Ajv2020 from 'ajv/dist/2020.js';
 import type { Computation, Json, Variable } from '@rcp/protocol';
 import { collectIdentifiers, parseExpression } from '@rcp/runtime';
 import type { AstNode } from '@rcp/runtime';
@@ -16,6 +17,7 @@ type VarOrigin = 'control' | 'recurrence' | 'expression' | 'series' | 'sample';
 const DEFAULT_MAX_ITERATIONS = 1000;
 const DEFAULT_MAX_SAMPLES = 2048;
 const DEFAULT_SAMPLE_COUNT = 120;
+const validateVectorScene = new Ajv2020({ strict: false }).compile(VECTOR_SCENE_SCHEMA);
 const LOCAL_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const FORBIDDEN_LOCAL_NAMES = new Set([
   '__proto__', 'constructor', 'prototype', 'eval', 'Function', 'import', 'require',
@@ -403,7 +405,33 @@ export function lowerDynamics(spec: DynamicSpec): DynamicResult {
     nodeIds.add(id);
     const label = view.label ?? id;
 
-    if (view.type === 'function_plot') {
+    if (view.type === 'vector_diagram') {
+      if (!validateVectorScene(view.scene)) {
+        const err = validateVectorScene.errors?.[0];
+        fail('INVALID_VECTOR_SCENE', `${base}/scene${err?.instancePath ?? ''}`, err?.message ?? 'Invalid vector scene');
+      }
+      const scale = Math.min(1, 900 / view.scene.width, 1200 / view.scene.height);
+      const node: DynamicNodeSpec = {
+        id, type: 'diagram.vector', kind: 'view', label,
+        props: { label, scene: view.scene as unknown as Json }, bindings: {},
+        measure: { kind: 'view', variant: 'vector_diagram', label },
+        size: { width: Math.max(100, Math.round(view.scene.width * scale)), height: Math.max(60, Math.round(view.scene.height * scale)) },
+      };
+      if (view.group !== undefined) node.group = view.group;
+      nodes.push(node); bindings[id] = {};
+    } else if (view.type === 'text_block' || view.type === 'math_block') {
+      if (typeof view.text !== 'string' || !view.text.trim() || view.text.length > 12000)
+        fail('INVALID_VIEW', `${base}/text`, 'Text and math blocks require 1–12000 characters');
+      const math = view.type === 'math_block';
+      const node: DynamicNodeSpec = {
+        id, type: math ? 'rich.latex' : 'rich.markdown', kind: 'view', label,
+        props: math ? { label, tex: view.text, displayMode: true } : { label, markdown: view.text },
+        bindings: {}, measure: { kind: 'view', variant: view.type, label },
+        size: { width: 720, height: math ? 90 : Math.min(1000, 48 + Math.ceil(view.text.length / 65) * 24 + (view.text.match(/\n/g)?.length ?? 0) * 20) },
+      };
+      if (view.group !== undefined) node.group = view.group;
+      nodes.push(node); bindings[id] = {};
+    } else if (view.type === 'function_plot') {
       const variable = view.variable ?? 'x';
       if (typeof variable !== 'string' || !LOCAL_NAME_PATTERN.test(variable) || FORBIDDEN_LOCAL_NAMES.has(variable)) {
         fail('INVALID_VARIABLE', `${base}/variable`, `Invalid variable name "${String(variable)}"`);
@@ -448,6 +476,38 @@ export function lowerDynamics(spec: DynamicSpec): DynamicResult {
         props,
         bindings: viewBindings,
         measure: { kind: 'view', variant: 'function_plot', label },
+      };
+      if (view.group !== undefined) node.group = view.group;
+      nodes.push(node);
+      bindings[id] = viewBindings;
+    } else if (view.type === 'category_chart') {
+      if (!Array.isArray(view.labels) || !Array.isArray(view.values) || view.labels.length < 2 ||
+          view.labels.length > 200 || view.labels.length !== view.values.length ||
+          !view.labels.every(v => typeof v === 'string' && v.trim().length > 0) ||
+          new Set(view.labels).size !== view.labels.length) {
+        fail('INVALID_VIEW', base, 'category_chart requires 2–200 unique labels and the same number of value expressions');
+      }
+      view.values.forEach((value, i) => {
+        const path = `${base}/values/${i}`;
+        checkExpression(parseOrFail(value, path), new Set(), path, null, 'category value');
+      });
+      const seriesVar = `${id}__values`;
+      const compId = `cmp_${id}__values`;
+      if (Object.prototype.hasOwnProperty.call(variables, seriesVar) || allComputeIds.has(seriesVar)) {
+        fail('DUPLICATE_VARIABLE', `${base}/id`, `Synthesized variable "${seriesVar}" collides with an existing variable`);
+      }
+      variables[seriesVar] = { type: 'array', value: [] };
+      origins.set(seriesVar, 'series');
+      known.add(seriesVar);
+      computations[compId] = {
+        id: compId, op: 'math.expression',
+        inputs: { expression: '[' + view.values.map(v => `(${v})`).join(',') + ']' }, outputs: [seriesVar],
+      };
+      const viewBindings = { data: seriesVar };
+      const node: DynamicNodeSpec = {
+        id, type: 'display.line', kind: 'view', label,
+        props: { label, x: 'x', y: 'y', categoryLabels: view.labels }, bindings: viewBindings,
+        measure: { kind: 'view', variant: 'line_chart', label },
       };
       if (view.group !== undefined) node.group = view.group;
       nodes.push(node);
