@@ -2,7 +2,7 @@
 /**
  * Packages dist/rivulet-canvas/ into a portable, credential-free ZIP.
  * Usage: corepack pnpm build:distribution && corepack pnpm package:distribution
- * Output: dist/rivulet-canvas-v0.9.7.zip (gitignored; not committed to the source tree).
+ * Output: dist/rivulet-canvas-v1.0.2.zip (gitignored; not committed to the source tree).
  */
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';

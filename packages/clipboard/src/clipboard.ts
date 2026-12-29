@@ -59,6 +59,19 @@ export function extractContextTokenText(text: string): string | null {
   return fromBase64Url(match[1]);
 }
 
+/** Recognize only self-contained Rivulet links, without fetching their URL. */
+export function readCanvasShareLink(text: string): RcpDocument | null {
+  if (text.length > 1_000_000 || !text.startsWith('http://127.0.0.1:')) return null;
+  try {
+    const url = new URL(text);
+    if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || url.username || url.password ||
+        url.search || !url.hash.startsWith(`#${CONTEXT_TOKEN_PREFIX}`)) return null;
+    const json = extractContextTokenText(url.hash);
+    if (!json || !/^#RCPCTX1:[A-Za-z0-9_-]+$/.test(url.hash)) return null;
+    return parseAndValidateImport(json).document;
+  } catch { return null; }
+}
+
 export const CANVAS_MIME = 'application/vnd.rivulet.canvas+json';
 
 export interface ClipboardPayload {

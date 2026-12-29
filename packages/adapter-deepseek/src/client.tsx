@@ -1,33 +1,9 @@
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { InlineCanvasView } from '../../../apps/standalone/src/InlineCanvasView';
 import { CanvasAction, CanvasActionStyles } from '../../../apps/standalone/src/CanvasActions';
-import { buildClipboardPayload, buildContextEnvelope, createContextEnvelope, encodeContextToken } from '@rcp/clipboard';
+import { readCanvasShareLink } from '@rcp/clipboard';
 import type { RcpDocument } from '@rcp/protocol';
-import { readCardForInsertion, refreshCard, type CanvasCardState } from './card-state';
 
-type ThumbNode = { x: number; y: number; width: number; height: number };
-type Card = CanvasCardState;
-function Thumbnail({ nodes }: { nodes: ThumbNode[] }) {
-  if (!nodes.length) return null;
-  const left = Math.min(...nodes.map(n => n.x)), top = Math.min(...nodes.map(n => n.y));
-  const width = Math.max(1, ...nodes.map(n => n.x + n.width - left));
-  const height = Math.max(1, ...nodes.map(n => n.y + n.height - top));
-  return <svg aria-label="画布缩略图" width="72" height="42" viewBox={`${left} ${top} ${width} ${height}`}>
-    {nodes.map((n, i) => <rect key={i} x={n.x} y={n.y} width={n.width} height={n.height} rx="5" fill="currentColor" opacity=".55" />)}
-  </svg>;
-}
-const cards = new Map<string, Card>();
-const listeners = new Set<() => void>();
-function notify() { for (const fn of listeners) fn(); }
-function putCard(session: string, card: Card) {
-  cards.delete(session); cards.set(session, card);
-  while (cards.size > 64) cards.delete(cards.keys().next().value!);
-  notify();
-}
-function thumbnail(doc: RcpDocument, ids: string[]) {
-  return ids.map(key => doc.nodes[key]?.transform).filter(Boolean).slice(0, 100);
-}
-function subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; }
 async function request(action: string, id: string, extra: Record<string, unknown> = {}, signal?: AbortSignal) {
   const response = await fetch('/api/rivulet-canvas', { method: 'POST', signal,
     headers: { 'Content-Type': 'application/json', 'X-Rivulet-Canvas': '1' },
@@ -91,7 +67,6 @@ function CanvasCard({ id, sessionId, workspaceUrl }: { id: string; sessionId: st
   const pendingFrame = React.useRef(0);
   const mountedAt = React.useRef(0);
   const firstPaintRecorded = React.useRef(false);
-  const owner = React.useRef(Symbol('canvas-card'));
   const generation = React.useRef(0);
   const current = React.useRef<RcpDocument | undefined>(undefined);
   const queue = React.useRef<Promise<boolean>>(Promise.resolve(true));
@@ -120,7 +95,6 @@ function CanvasCard({ id, sessionId, workspaceUrl }: { id: string; sessionId: st
     const timer = setInterval(() => { if (!busy.current) void refresh(abort.signal).catch(() => {}); }, 5000);
     return () => {
       active.current = false; generation.current++; abort.abort(); clearInterval(timer);
-      if (cards.get(sessionId)?.owner === owner.current) { cards.delete(sessionId); notify(); }
     };
   }, [id, sessionId]);
   React.useEffect(() => {
@@ -175,10 +149,7 @@ function CanvasCard({ id, sessionId, workspaceUrl }: { id: string; sessionId: st
       onSelection={setSelected}
       actions={<CanvasAction icon="undo" onClick={undo}>撤销</CanvasAction>}
       onCommit={commit}
-      onAskSelection={ids => {
-        putCard(sessionId, { id, owner: owner.current, title: doc.title, ids, revision: doc.revision,
-          thumbnail: thumbnail(doc, ids.length ? ids : Object.keys(doc.nodes)) });
-      }} />
+      />
     {error && <p role="alert">{error}</p>}
   </div>;
 }
@@ -207,44 +178,30 @@ function GhostView({ id, previewId, sessionId }: { id: string; previewId: string
   }
   return <div className="rc-action-row"><CanvasActionStyles />Ghost Edit · {status} <CanvasAction icon="check" onClick={() => void decide('accept')}>接受</CanvasAction> <CanvasAction icon="close" onClick={() => void decide('reject')}>拒绝</CanvasAction></div>;
 }
-function Dock({ sessionId, inputActions }: any) {
-  const card = useSyncExternalStore(subscribe, () => cards.get(String(sessionId)));
-  const [error, setError] = useState('');
-  if (!card) return null;
-  async function insert() {
-    try {
-      const insertion = inputActions.captureInsertion();
-      const document = await readCardForInsertion(cards, String(sessionId), card!, async () =>
-        (await request('read', card!.id, { session: String(sessionId) })).document);
-      if (document.revision !== card!.revision) {
-        const refreshed = refreshCard(card!, document);
-        if (!refreshed) { cards.delete(String(sessionId)); notify(); throw new Error('所选节点已删除，请重新选择'); }
-        putCard(String(sessionId), refreshed);
-        setError('画布已更新，已重新读取。请检查后再次插入。'); return;
+/** Use the host's atomic quote node to retain the full portable URL in the draft. */
+function Dock({ inputActions }: any) {
+  const marker = React.useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!inputActions?.insertQuote) return;
+    const paste = (event: ClipboardEvent) => {
+      const target = event.target;
+      const composer = target instanceof Element ? target.closest('[data-composer-input]') : null;
+      let owner: HTMLElement | null = marker.current;
+      while (owner && !owner.querySelector('[data-composer-input]')) owner = owner.parentElement;
+      if (!composer || !owner || !owner.contains(composer) || owner.querySelectorAll('[data-composer-input]').length !== 1) return;
+      const link = event.clipboardData?.getData('text/plain').trim();
+      if (!link) return;
+      const shared = readCanvasShareLink(link);
+      if (!shared) return;
+      if (inputActions.insertQuote(link, { label: 'Rivulet Canvas', title: shared.title, body: shared.title })) {
+        event.preventDefault();
+        event.stopPropagation();
       }
-      const payload = buildClipboardPayload(document, card!.ids.length ? 'selection' : 'document', card!.ids);
-      const envelope = buildContextEnvelope(document, card!.ids);
-      const submission = createContextEnvelope(document, card!.ids);
-      const scalarState = Object.fromEntries(Object.entries(envelope.state).filter(([, value]) =>
-        typeof value === 'number' || typeof value === 'boolean'));
-      const text = `### ${card!.title}\nDocument ${envelope.documentId} · revision ${envelope.revision}\n`
-        + 'Context envelope: ' + JSON.stringify({
-          ...submission, selectedIds: envelope.selectedIds,
-          state: scalarState, computedResults: envelope.computedResults, dependencies: envelope.dependencies
-        }) + '\n' + encodeContextToken(payload.document);
-      if (!inputActions.insertText(text, insertion)) throw new Error('草稿已变化，请重试');
-      if (cards.get(String(sessionId)) === card) { cards.delete(String(sessionId)); notify(); }
-    } catch (e) { setError(String(e)); }
-  }
-  return <div style={{ padding: 8, border: '1px solid currentColor', borderRadius: 8 }}>
-    <CanvasActionStyles />
-    <Thumbnail nodes={card.thumbnail} />
-    <strong>{card.title}</strong> · rev {card.revision} · {card.ids.length} selected
-    <span>请在对话中描述需要分析的部分。</span>
-    <CanvasAction icon="share" onClick={() => void insert()} primary>插入草稿</CanvasAction>
-    <CanvasAction icon="close" onClick={() => { cards.delete(String(sessionId)); notify(); }}>移除</CanvasAction>
-    {error && <span role="alert">{error}</span>}
-  </div>;
+    };
+    document.addEventListener('paste', paste, true);
+    return () => document.removeEventListener('paste', paste, true);
+  }, [inputActions]);
+  return <span ref={marker} hidden aria-hidden="true" />;
 }
 export const inject = ['slots', 'sessions', 'uiConversation'];
 export function apply(ctx: any) {

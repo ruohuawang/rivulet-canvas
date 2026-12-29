@@ -74,7 +74,7 @@ function ScenePreview({ doc, ids, selected = [], onSelect }: { doc: RcpDocument;
 }
 
 /** Portable document-flow presentation. The owner supplies persistence and revision updates. */
-export function InlineCanvasView({ snapshot, live, artifact, hostCapabilities, onCommit, onOpen, workspaceUrl, actions, onContext, onSelection, onAskSelection, allowSelection = true }: {
+export function InlineCanvasView({ snapshot, live, artifact, hostCapabilities, onCommit, onOpen, workspaceUrl, actions, onContext, onSelection, allowSelection = true }: {
   snapshot: RcpDocument;
   artifact?: ArtifactRef;
   hostCapabilities?: HostCapabilities;
@@ -86,7 +86,6 @@ export function InlineCanvasView({ snapshot, live, artifact, hostCapabilities, o
   allowSelection?: boolean;
   onContext?: (text: string) => void;
   onSelection?: (ids: string[]) => void;
-  onAskSelection?: (ids: string[]) => void;
 }) {
   const [follow, setFollow] = useState(false);
   const [local, setLocal] = useState(snapshot);
@@ -129,14 +128,10 @@ export function InlineCanvasView({ snapshot, live, artifact, hostCapabilities, o
   function toggleSelect(id: string) { select(selected.includes(id) ? selected.filter(x => x !== id) : [...selected, id]); }
   async function copy() {
     try {
-      if (workspaceUrl) { if (onContext) onContext(workspaceUrl); else await copyCanvasUrl(workspaceUrl); }
-      else if (onContext) onContext(createCanvasShareLink(doc)); else await copyCanvasShareLink(doc);
+      const link = createCanvasShareLink(doc, workspaceUrl);
+      if (onContext) onContext(link); else await copyCanvasUrl(link);
       setNotice('已复制画布链接');
     } catch (e) { setNotice(`复制失败 · ${String(e)}`); }
-  }
-  async function copyPortable() {
-    try { await copyCanvasShareLink(doc, workspaceUrl); setNotice('已复制便携链接'); }
-    catch (e) { setNotice(`复制失败 · ${String(e)}`); }
   }
   async function copySelection() {
     try {
@@ -248,10 +243,7 @@ export function InlineCanvasView({ snapshot, live, artifact, hostCapabilities, o
     </div>
     <footer style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginTop: 12, fontSize: 13 }}>
       <CanvasAction icon="copy" onClick={() => void copy()}>复制画布</CanvasAction>
-      {workspaceUrl && <CanvasAction icon="share" onClick={() => void copyPortable()}>复制便携链接</CanvasAction>}
       <CanvasAction icon="expand" onClick={() => setExpanded(!expanded)}>{expanded ? '收起' : '展开'}</CanvasAction>
-      {onAskSelection && <CanvasAction icon="ask" onClick={() => onAskSelection(allowSelection ? selected : [])}>{selected.length && allowSelection ? '基于选区提问' : '基于画布提问'}</CanvasAction>}
-      {allowSelection && selected.length > 0 && onAskSelection && <CanvasAction icon="ask" onClick={() => onAskSelection([])}>基于整图提问</CanvasAction>}
       {allowSelection && selected.length > 0 && <CanvasAction icon="copy" onClick={() => void copySelection()}>复制选区</CanvasAction>}
       {onOpen && !workspaceUrl && <CanvasAction icon="external" onClick={onOpen}>工作区</CanvasAction>}
       {actions}
@@ -261,12 +253,11 @@ export function InlineCanvasView({ snapshot, live, artifact, hostCapabilities, o
 }
 
 /** Connect a presentation to the shared document store. Stale reads are discarded on switch. */
-export function ArtifactCanvasView({ artifact, store, hostCapabilities, onOpen, onAskSelection, onContext }: {
+export function ArtifactCanvasView({ artifact, store, hostCapabilities, onOpen, onContext }: {
   artifact: ArtifactRef;
   store: DocumentStore;
   hostCapabilities: HostCapabilities;
   onOpen?: (ref: ArtifactRef) => void;
-  onAskSelection?: (ref: ArtifactRef) => void;
   onContext?: (text: string) => void;
 }) {
   const [document, setDocument] = useState<RcpDocument>();
@@ -291,7 +282,6 @@ export function ArtifactCanvasView({ artifact, store, hostCapabilities, onOpen, 
   return <InlineCanvasView key={document.id + ':' + document.revision} snapshot={document} artifact={ref}
     hostCapabilities={hostCapabilities} onContext={onContext}
     onOpen={onOpen && hostCapabilities.workspace ? () => onOpen({ ...ref, presentation: 'workspace' }) : undefined}
-    onAskSelection={onAskSelection && hostCapabilities.composer ? ids => onAskSelection({ ...ref, selection: ids }) : undefined}
     onCommit={async (next, variableId) => {
       if (!variableId || !next.variables[variableId]) return false;
       const current = generation.current;

@@ -22574,7 +22574,7 @@ const CANVAS_TOOLS = [
   },
   {
     name: "canvas_create_intent",
-    description: "Create the complete requested canvas in one call. intent is a YAML/JSON string or object with version: 1, title, and content. Diagrams use layout.direction (LR or TB), nodes (id, label, description), edges (from, to). Interactive dashboards use layout.direction dashboard, controls (id, type, min, max, step, default), compute (id, type expression, expression), and views (id, type metric with value, function_plot with expression, or line_chart with data and y). Use unique IDs and reference them in expressions. Include all requested controls and views. Set presentation inline for conversation display. Generate directly from the request. Do not search files or launch browsers to verify rendering. On validation failure repair the reported paths and retry once. On success the host renders the canvas; summarize briefly and stop.",
+    description: "Create the complete requested canvas in one call. intent is a YAML/JSON string or object with version: 1, title, and content. Diagrams use layout.direction (LR or TB), nodes (id, label, description), edges (from, to). Interactive dashboards use layout.direction dashboard, controls (id, type, min, max, step, default), compute (id, type expression, expression), and views (id, type metric with value, function_plot with expression, or line_chart with data and y). Use unique IDs and reference them in expressions. Include all requested controls and views. Set presentation inline for conversation display. Generate directly from the request using this tool schema. Do not inspect files, create temporary schema dumps, or launch browsers to verify rendering. On validation failure repair the reported paths and retry once. On success the host renders the canvas; summarize briefly and stop.",
     parameters: {
       type: "object",
       additionalProperties: false,
@@ -22750,7 +22750,7 @@ function registerCanvasRoute(connection, engine, bridgeUrl, bridgeToken, session
     }
   } });
 }
-const version = "0.9.7";
+const version = "1.0.2";
 const release = {
   version
 };

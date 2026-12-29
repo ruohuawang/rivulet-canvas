@@ -37,7 +37,7 @@ function Fixture() {
   useEffect(() => { let active = true; void compileIntent(expandRecipe('nelson_siegel')).then(r => { if (active) setDoc(r.document); }); return () => { active = false; }; }, []);
   return <main className="rc-app" data-theme={theme} style={{ maxWidth: query.has('narrow') ? 360 : 760, margin: '0 auto', padding: 24, background: 'var(--rc-canvas)' }}>
     <p>根据当前假设，调整参数可以观察收益率曲线的变化。</p>
-    {doc && <InlineCanvasView snapshot={doc} onCommit={next => setDoc({ ...next, revision: doc.revision + 1 })} onAskSelection={() => {}} />}
+    {doc && <InlineCanvasView snapshot={doc} onCommit={next => setDoc({ ...next, revision: doc.revision + 1 })} />}
     <p>下面是结构化研究笔记。</p>
     <InlineCanvasView snapshot={editorial()} />
     <p>工作流程预览</p>
