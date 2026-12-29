@@ -3,7 +3,7 @@ import { canonicalJson, createEmptyDocument, parseAndValidateImport, serializeYa
 import { summarizeNode, getPorts } from '@rcp/components/catalog';
 import { recomputeDocument } from '@rcp/runtime';
 import { buildClipboardPayload, packRcanvas, remapDocumentIds, CANVAS_MIME } from '@rcp/clipboard';
-import { compileIntent, IntentError, expandRecipe } from '@rcp/intent';
+import { compileIntent, IntentError } from '@rcp/intent';
 import { CanvasToolError, checkDocumentAccess, type CanvasTool, type ToolCallResult, type ToolContext } from './types';
 
 function str(v: Json | undefined, fallback: string): string {
@@ -250,12 +250,10 @@ export const CANVAS_TOOLS: CanvasTool[] = [
   },
   {
     name: 'canvas_create_intent',
-    description: 'Create a canvas in one call. Create with the requested title and labels in the same call when possible. After successful creation the inline host renders automatically. For ordinary creation, respond directly without redundant reads, shell commands or screenshots. Verify further when the user requests visual verification or an error occurs. Use presentation inline when the user wants an interactive visual in the conversation, or workspace for a standalone workspace. The host renders the structured artifact returned by the tool. Never guess or invent URLs or echo the raw tool result. For Nelson–Siegel call canvas_create_intent with exactly {"recipe":"nelson_siegel","parameters":{"scenario":"baseline"},"presentation":"inline"}. No shell commands or source inspection are needed. Other recipes are gradient_descent and flowchart (fixed three nodes). For custom diagrams pass {"intent": <DSL object or YAML string>, "presentation":"inline"} instead of recipe. Do not combine intent and recipe.',
+    description: 'Create an interactive canvas from the current user request. Generate the intent directly in the intent field, including the requested title, diagram nodes and edges or dashboard controls, computations and views. Use presentation inline for the conversation. Label assumptions. Do not search for local examples, drafts or templates, and do not read guessed paths. After success, summarize briefly; the host renders the artifact. Use validation diagnostics to repair the intent if needed.' ,
     parameters: {
-      type: 'object', additionalProperties: false, oneOf: [{ required: ['intent'], not: { required: ['recipe'] } }, { required: ['recipe'], not: { required: ['intent'] } }],
+      type: 'object', additionalProperties: false, required: ['intent'],
       properties: {
-        recipe: { enum: ['nelson_siegel', 'gradient_descent', 'flowchart'] },
-        parameters: { type: 'object' },
         title: { type: 'string', minLength: 1, maxLength: 512, description: 'Optional document title override' },
         labels: { type: 'object', additionalProperties: { type: 'string', minLength: 1, maxLength: 256 }, description: 'Optional labels keyed by control or view id' },
         intent: { type: ['string', 'object'], description: 'Intent DSL YAML or JSON text (or object)' },
@@ -266,10 +264,10 @@ export const CANVAS_TOOLS: CanvasTool[] = [
     async execute(args, ctx) {
       let compiled;
       try {
-        const intent = args.recipe ? expandRecipe(args.recipe, args.parameters ?? {}) : args.intent;
+        const intent = args.intent;
         if (args.title !== undefined || args.labels !== undefined) {
-          if (typeof intent === 'string') throw new CanvasToolError('INVALID_ARGS', 'Title and label overrides require an intent object or recipe', false);
-          const editable = structuredClone(intent) as import('@rcp/intent').IntentDocumentV1;
+          if (typeof intent === 'string') throw new CanvasToolError('INVALID_ARGS', 'Title and label overrides require an intent object', false);
+          const editable = structuredClone(intent) as unknown as import('@rcp/intent').IntentDocumentV1;
           if (typeof args.title === 'string') editable.title = args.title;
           const labels = (args.labels ?? {}) as Record<string, string>;
           const items = [...(editable.controls ?? []), ...(editable.views ?? [])];
@@ -318,9 +316,8 @@ export async function callCanvasTool(name: string, args: Record<string, Json>, c
   if (!validator(args)) {
     const detail = validator.errors?.filter(e => e.keyword !== 'oneOf' && e.keyword !== 'not')
       .map(e => `${e.instancePath || '/'} ${e.message}${e.keyword === 'additionalProperties' ? `: ${String(e.params.additionalProperty)}` : ''}`).join('; ');
-    const hint = name === 'canvas_create_intent'
-      ? ' Use exactly {"recipe":"nelson_siegel","parameters":{"scenario":"baseline"},"presentation":"inline"} or provide intent alone with optional presentation.' : '';
-    return { ok: false, error: { code: 'INVALID_ARGS', message: (detail || 'Provide either recipe or intent, never both.') + hint, retryable: false } };
+    const hint = name === 'canvas_create_intent' ? ' Provide an intent generated from the request.' : '';
+    return { ok: false, error: { code: 'INVALID_ARGS', message: (detail || 'Provide an intent generated from the request.') + hint, retryable: false } };
   }
   try {
     const value = await tool.execute(args, ctx);

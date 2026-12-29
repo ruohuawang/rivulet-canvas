@@ -71,7 +71,7 @@ https://github.com/ruohuawang/rivulet-canvas.git#path:/packages/adapter-deepseek
 
 **梯度下降**
 
-> 使用 Rivulet Canvas 的 gradient_descent 配方，在对话中展示梯度下降实验。调整学习率时，让我看到迭代轨迹和最终损失。
+> 使用 Rivulet Canvas 创建一个梯度下降交互实验，设损失函数为 f(x)=x²。在对话中展示迭代轨迹和最终损失，提供学习率滑块，观察收敛和震荡。
 
 **订单流程**
 

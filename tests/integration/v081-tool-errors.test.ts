@@ -1,39 +1,45 @@
 import { describe, expect, it } from 'vitest';
 import { DocumentEngine } from '@rcp/core';
-import { callCanvasTool, createToolContext } from '@rcp/agent-tools';
+import { callCanvasTool, createToolContext, getCanvasTool } from '@rcp/agent-tools';
 
-describe('canvas intent tool guidance', () => {
-  const context = createToolContext(new DocumentEngine());
-  it('accepts the documented Nelson–Siegel call', async () => {
+const intent = {
+  version: 1, title: 'Price experiment', layout: { direction: 'dashboard' },
+  controls: [{ id: 'price', type: 'slider', label: 'Price', min: 1, max: 10, step: 1, default: 5 }],
+};
+
+describe('zero-shot canvas intent guidance', () => {
+  it('creates a canvas from a supplied intent', async () => {
     const result = await callCanvasTool('canvas_create_intent', {
-      recipe: 'nelson_siegel', parameters: { scenario: 'baseline' }, presentation: 'inline',
-    }, context);
+      intent, presentation: 'inline',
+    }, createToolContext(new DocumentEngine()));
     expect(result.ok).toBe(true);
   });
-  it('applies title and labels during creation', async () => {
+
+  it('applies title and control labels', async () => {
     const engine = new DocumentEngine();
     const result = await callCanvasTool('canvas_create_intent', {
-      recipe: 'nelson_siegel', presentation: 'inline',
-      title: 'Yield curve', labels: { beta1: 'Slope', two_year: '2 years' },
+      intent, title: 'New title', labels: { price: 'Unit price' },
     }, createToolContext(engine));
     expect(result.ok).toBe(true);
     const data = result.data as { id: string; title: string };
-    expect(data.title).toBe('Yield curve');
+    expect(data.title).toBe('New title');
     expect(engine.readSync(data.id)).toBeTruthy();
   });
+
   it('rejects unknown label ids', async () => {
     const result = await callCanvasTool('canvas_create_intent', {
-      recipe: 'nelson_siegel', labels: { missing: 'Unknown' },
+      intent, labels: { missing: 'Unknown' },
     }, createToolContext(new DocumentEngine()));
     expect(result.error?.code).toBe('INVALID_ARGS');
   });
-  it('identifies unknown fields and supplies a usable example', async () => {
+
+  it('requires intent and does not advertise recipes', async () => {
     const result = await callCanvasTool('canvas_create_intent', {
-      recipe: 'nelson_siegel', scenario: 'baseline',
-    }, context);
-    expect(result.ok).toBe(false);
+      recipe: 'unknown', scenario: 'baseline',
+    }, createToolContext(new DocumentEngine()));
     expect(result.error?.code).toBe('INVALID_ARGS');
-    expect(result.error?.message).toContain('scenario');
-    expect(result.error?.message).toContain('"parameters":{"scenario":"baseline"}');
+    expect(result.error?.message).toContain('intent');
+    const schema = getCanvasTool('canvas_create_intent')!.parameters;
+    expect(schema.properties).not.toHaveProperty('recipe');
   });
 });

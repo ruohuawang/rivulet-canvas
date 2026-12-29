@@ -22299,79 +22299,6 @@ async function compileIntent(input, options = {}) {
   };
   return { document: doc, warnings, stats };
 }
-const RECIPE_NAMES = ["nelson_siegel", "gradient_descent", "flowchart"];
-function expandRecipe(name2, params = {}) {
-  const fail2 = (path2, message) => {
-    throw new IntentError(message, [{ code: "RECIPE_PARAMETER", severity: "error", path: path2, message, hint: "Use a supported recipe and parameters within the documented ranges." }]);
-  };
-  if (!RECIPE_NAMES.includes(name2)) return fail2("/recipe", "Unknown recipe");
-  if (!params || typeof params !== "object" || Array.isArray(params)) return fail2("/parameters", "Expected an object");
-  const p = params;
-  if (name2 === "nelson_siegel") {
-    const ranges = {
-      beta0: [0, 8, 3.5, 0.1, "水平 β₀"],
-      beta1: [-5, 5, -1.5, 0.1, "斜率 β₁"],
-      beta2: [-5, 5, 1, 0.1, "曲率 β₂"],
-      decay: [0.05, 3, 0.6, 0.05, "衰减 λ"]
-    };
-    for (const key of Object.keys(p)) if (!(key in ranges) && key !== "scenario") return fail2("/parameters/" + key, "Unknown parameter");
-    const scenario = p.scenario ?? "baseline";
-    if (typeof scenario !== "string" || !["baseline", "short_up", "parallel_up", "curvature_up"].includes(scenario)) return fail2("/parameters/scenario", "Unsupported scenario");
-    const controls = Object.entries(ranges).map(([id2, [min, max, initial, step, label]]) => {
-      let value = p[id2] ?? initial;
-      if (typeof value !== "number" || !Number.isFinite(value)) return fail2("/parameters/" + id2, "Expected a finite number");
-      if (scenario === "short_up" && id2 === "beta1" || scenario === "parallel_up" && id2 === "beta0" || scenario === "curvature_up" && id2 === "beta2") value += 1;
-      if (value < min || value > max) return fail2("/parameters/" + id2, "Value outside supported range");
-      return { id: id2, type: "slider", label, min, max, step, default: value };
-    });
-    const expression = "beta0 + beta1*(1-exp(-decay*t))/(decay*t) + beta2*((1-exp(-decay*t))/(decay*t)-exp(-decay*t))";
-    return {
-      version: 1,
-      title: "Nelson–Siegel 假设收益率曲线",
-      theme: "mist",
-      layout: { direction: "dashboard", columns: 4 },
-      controls,
-      compute: [
-        { id: "curve", type: "sample", variable: "t", expression, domain: [1 / 12, 30], samples: 120 },
-        { id: "y2", type: "expression", bind: { t: 2 }, expression },
-        { id: "y10", type: "expression", bind: { t: 10 }, expression },
-        { id: "spread", type: "expression", expression: "(y10-y2)*100" }
-      ],
-      views: [
-        { id: "yield_curve", type: "line_chart", label: "收益率 (%) · 期限（年）", data: "curve", x: "x", y: "y" },
-        { id: "two_year", type: "metric", label: "2Y", value: "y2", precision: 3, unit: "%" },
-        { id: "ten_year", type: "metric", label: "10Y", value: "y10", precision: 3, unit: "%" },
-        { id: "term_spread", type: "metric", label: "10Y − 2Y", value: "spread", precision: 2, unit: "bp" }
-      ]
-    };
-  }
-  if (name2 === "gradient_descent") {
-    if (Object.keys(p).length) return fail2("/parameters", "This recipe accepts no parameters");
-    return {
-      version: 1,
-      title: "梯度下降实验",
-      layout: { direction: "dashboard" },
-      controls: [
-        { id: "lr", type: "slider", label: "学习率", min: 0.01, max: 1.2, step: 0.01, default: 0.1 },
-        { id: "x0", type: "slider", label: "初始位置", min: -5, max: 5, step: 0.1, default: 2 },
-        { id: "steps", type: "slider", label: "迭代次数", min: 1, max: 50, step: 1, default: 10 }
-      ],
-      compute: [{ id: "trajectory", type: "recurrence", initial: "x0", update: "x - 2 * lr * x", iterations: "steps" }],
-      views: [
-        { id: "curve", type: "function_plot", label: "f(x)=x²", expression: "x^2", domain: [-5, 5], overlay: "trajectory" },
-        { id: "final", type: "metric", label: "最终损失", value: "last(trajectory)^2", precision: 3 }
-      ]
-    };
-  }
-  if (Object.keys(p).length) return fail2("/parameters", "This recipe accepts no parameters");
-  return {
-    version: 1,
-    title: "工作流程",
-    layout: { direction: "LR" },
-    nodes: [{ id: "start", label: "开始" }, { id: "process", label: "处理" }, { id: "finish", label: "完成" }],
-    edges: [{ from: "start", to: "process" }, { from: "process", to: "finish" }]
-  };
-}
 function str(v, fallback) {
   return typeof v === "string" ? v : fallback;
 }
@@ -22647,14 +22574,12 @@ const CANVAS_TOOLS = [
   },
   {
     name: "canvas_create_intent",
-    description: 'Create a canvas in one call. Create with the requested title and labels in the same call when possible. After successful creation the inline host renders automatically. For ordinary creation, respond directly without redundant reads, shell commands or screenshots. Verify further when the user requests visual verification or an error occurs. Use presentation inline when the user wants an interactive visual in the conversation, or workspace for a standalone workspace. The host renders the structured artifact returned by the tool. Never guess or invent URLs or echo the raw tool result. For Nelson–Siegel call canvas_create_intent with exactly {"recipe":"nelson_siegel","parameters":{"scenario":"baseline"},"presentation":"inline"}. No shell commands or source inspection are needed. Other recipes are gradient_descent and flowchart (fixed three nodes). For custom diagrams pass {"intent": <DSL object or YAML string>, "presentation":"inline"} instead of recipe. Do not combine intent and recipe.',
+    description: "Create an interactive canvas from the current user request. Generate the intent directly in the intent field, including the requested title, diagram nodes and edges or dashboard controls, computations and views. Use presentation inline for the conversation. Label assumptions. Do not search for local examples, drafts or templates, and do not read guessed paths. After success, summarize briefly; the host renders the artifact. Use validation diagnostics to repair the intent if needed.",
     parameters: {
       type: "object",
       additionalProperties: false,
-      oneOf: [{ required: ["intent"], not: { required: ["recipe"] } }, { required: ["recipe"], not: { required: ["intent"] } }],
+      required: ["intent"],
       properties: {
-        recipe: { enum: ["nelson_siegel", "gradient_descent", "flowchart"] },
-        parameters: { type: "object" },
         title: { type: "string", minLength: 1, maxLength: 512, description: "Optional document title override" },
         labels: { type: "object", additionalProperties: { type: "string", minLength: 1, maxLength: 256 }, description: "Optional labels keyed by control or view id" },
         intent: { type: ["string", "object"], description: "Intent DSL YAML or JSON text (or object)" },
@@ -22665,9 +22590,9 @@ const CANVAS_TOOLS = [
     async execute(args, ctx) {
       let compiled;
       try {
-        const intent = args.recipe ? expandRecipe(args.recipe, args.parameters ?? {}) : args.intent;
+        const intent = args.intent;
         if (args.title !== void 0 || args.labels !== void 0) {
-          if (typeof intent === "string") throw new CanvasToolError("INVALID_ARGS", "Title and label overrides require an intent object or recipe", false);
+          if (typeof intent === "string") throw new CanvasToolError("INVALID_ARGS", "Title and label overrides require an intent object", false);
           const editable = structuredClone(intent);
           if (typeof args.title === "string") editable.title = args.title;
           const labels = args.labels ?? {};
@@ -22714,8 +22639,8 @@ async function callCanvasTool(name2, args, ctx) {
   const validator = validators.get(name2);
   if (!validator(args)) {
     const detail = (_a2 = validator.errors) == null ? void 0 : _a2.filter((e) => e.keyword !== "oneOf" && e.keyword !== "not").map((e) => `${e.instancePath || "/"} ${e.message}${e.keyword === "additionalProperties" ? `: ${String(e.params.additionalProperty)}` : ""}`).join("; ");
-    const hint = name2 === "canvas_create_intent" ? ' Use exactly {"recipe":"nelson_siegel","parameters":{"scenario":"baseline"},"presentation":"inline"} or provide intent alone with optional presentation.' : "";
-    return { ok: false, error: { code: "INVALID_ARGS", message: (detail || "Provide either recipe or intent, never both.") + hint, retryable: false } };
+    const hint = name2 === "canvas_create_intent" ? " Provide an intent generated from the request." : "";
+    return { ok: false, error: { code: "INVALID_ARGS", message: (detail || "Provide an intent generated from the request.") + hint, retryable: false } };
   }
   try {
     const value = await tool.execute(args, ctx);
