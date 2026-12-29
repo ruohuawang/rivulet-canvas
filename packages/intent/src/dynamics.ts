@@ -412,7 +412,7 @@ export function lowerDynamics(spec: DynamicSpec): DynamicResult {
         fail('INVALID_VIEW', `${base}/expression`, 'function_plot requires an expression string');
       }
       const ast = parseOrFail(view.expression, `${base}/expression`);
-      checkExpression(ast, new Set([variable]), `${base}/expression`, null, 'expression');
+      checkExpression(ast, new Set([variable, ...Object.keys(variables).filter(key => variables[key].type === 'number')]), `${base}/expression`, null, 'expression');
 
       let xMin = -5;
       let xMax = 5;

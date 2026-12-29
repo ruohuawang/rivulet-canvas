@@ -318,6 +318,15 @@ describe('V0.7 dynamic lowering + runtime', () => {
     expect(badViewExpr.diagnostics[0].path).toBe('/views/0/expression');
   });
 
+  it('allows function plots to reference numeric controls and computed variables', () => {
+    const result = lowerDynamics({
+      controls: [{ id: 'price', type: 'slider', default: 28 }],
+      compute: [{ id: 'margin', type: 'expression', expression: 'price - 9' }],
+      views: [{ id: 'profit', type: 'function_plot', expression: 'margin * x - 18000', domain: [0, 4200] }],
+    });
+    expect(result.nodes.find(n => n.id === 'profit')?.props.expression).toBe('margin * x - 18000');
+  });
+
   it('surfaces runtime errors explicitly and coerces object points', () => {
     // runtime iteration limit (bypasses lowering static check)
     const iterDoc = createEmptyDocument('iter', 'doc-iter');

@@ -124,7 +124,7 @@ function safeMathSvg(expression: string, variable: string, xMin: number, xMax: n
       const x = xMin + (xMax - xMin) * (i / 120);
       const val = evaluateAst(ast, { ...scope, [variable]: x });
       if (typeof val !== 'number' || !Number.isFinite(val)) continue;
-      const clamped = Math.max(-50, Math.min(50, val));
+      const clamped = val;
       minY = Math.min(minY, clamped); maxY = Math.max(maxY, clamped);
       pts.push({ x, y: clamped });
     }
@@ -144,12 +144,12 @@ function safeMathSvg(expression: string, variable: string, xMin: number, xMax: n
         if (typeof item === 'number' && Number.isFinite(item)) {
           try {
             const v = evaluateAst(ast, { ...scope, [variable]: item });
-            if (typeof v === 'number' && Number.isFinite(v)) { ox = item; oy = Math.max(-50, Math.min(50, v)); }
+            if (typeof v === 'number' && Number.isFinite(v)) { ox = item; oy = v; }
           } catch { /* skip non-evaluable overlay sample */ }
         } else if (item && typeof item === 'object' && !Array.isArray(item)) {
           const rec = item as Record<string, unknown>;
           if (typeof rec.x === 'number' && typeof rec.y === 'number' && Number.isFinite(rec.x) && Number.isFinite(rec.y)) {
-            ox = rec.x; oy = Math.max(-50, Math.min(50, rec.y));
+            ox = rec.x; oy = rec.y;
           }
         }
         if (ox !== null && oy !== null) overlayPts.push({ x: ox, y: oy });
@@ -493,7 +493,7 @@ export function NodeRenderer(ctx: NodeRenderContext) {
 
     case 'math.function2d': {
       const scope: Record<string, number> = {};
-      for (const [k, v] of Object.entries(variables)) if (typeof v === 'number') scope[k] = v;
+      for (const [k, v] of Object.entries(variables)) if (v.type === 'number' && typeof v.value === 'number' && Number.isFinite(v.value)) scope[k] = v.value;
       const overlayVar = typeof p.overlay === 'string' ? p.overlay : '';
       const overlayValues = overlayVar ? variables[overlayVar]?.value : undefined;
       return shell(<React.Suspense fallback={<span className="rc-label">Loading plot…</span>}>

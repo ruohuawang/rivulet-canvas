@@ -21918,7 +21918,7 @@ function lowerDynamics(spec) {
         fail("INVALID_VIEW", `${base}/expression`, "function_plot requires an expression string");
       }
       const ast = parseOrFail(view.expression, `${base}/expression`);
-      checkExpression(ast, /* @__PURE__ */ new Set([variable]), `${base}/expression`, null, "expression");
+      checkExpression(ast, /* @__PURE__ */ new Set([variable, ...Object.keys(variables).filter((key) => variables[key].type === "number")]), `${base}/expression`, null, "expression");
       let xMin = -5;
       let xMax = 5;
       if (view.domain !== void 0) {

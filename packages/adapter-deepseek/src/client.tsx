@@ -69,9 +69,11 @@ export function canvasReferences(nodes: any[], sessionId: string): CanvasReferen
   for (const node of nodes ?? []) visit(node?.root ?? node?.data?.root);
   return [...found.values()];
 }
-function TurnCanvases({ turn, sessionId, useCanvasCalls }: any) {
-  const nodes = useCanvasCalls(String(turn.turn));
-  const references = canvasReferences(nodes ?? [], String(sessionId));
+function TurnCanvases({ turn, sessionId, useChat }: any) {
+  // DSH supplies useChat as a session-standard prop. Chat nodes wrap tool calls.
+  const source = useChat((snapshot: any) => snapshot.nodes.turnDataSource(turn.turn, 'tool-call'));
+  const nodes = useSyncExternalStore(source.subscribe, source.getSnapshot, source.getSnapshot);
+  const references = canvasReferences(Array.isArray(nodes) ? nodes : [], String(sessionId));
   if (!references.length) return null;
   return <div data-rivulet-turn-canvases="true" style={{ display: 'grid', gap: 16, minWidth: 0, marginTop: 12 }}>
     {references.map(ref => <CanvasCard key={JSON.stringify([ref.sessionId, ref.id])} {...ref} />)}
@@ -255,13 +257,6 @@ export function apply(ctx: any) {
     ctx.slots.register({ name: 'conversation.input.dock', id: 'rivulet-canvas', order: 30, locale: 'conversation', inject: (sessionId: string) => ({ sessionId }) }, Dock));
   ctx.slots.inject('conversation.chat.turnTail', () => ctx.slots.register({
     name: 'conversation.chat.turnTail', id: 'rivulet-canvas', order: 25, locale: 'conversation',
-    inject: (sessionId: string) => {
-      const binding = ctx.sessions.binding(sessionId);
-      const chat = binding && ctx.uiConversation.binding(binding).target('chat');
-      return { sessionId, keyedHooks: { canvasCalls: (turn: string) => {
-        const snapshot = chat?.getSnapshot();
-        return snapshot?.nodes.turnDataSource(Number(turn), 'tool-call') ?? { getSnapshot: () => [], subscribe: () => () => {} };
-      } } };
-    },
+    inject: (sessionId: string) => ({ sessionId }),
   }, TurnCanvases));
 }

@@ -8,7 +8,7 @@ function result(id: string, workspaceUrl?: string, presentation = 'inline') {
 describe('conversation canvas references', () => {
   it('reads the turn projection, deduplicates documents and preserves local workspace links', () => {
     const block = result('doc-a', 'http://127.0.0.1:4318/?doc=doc-a');
-    expect(canvasReferences([{ root: block }, { root: { subCalls: [block] } }], 'session')).toEqual([
+    expect(canvasReferences([{ kind: 'tool-call', data: { root: block } }, { root: { subCalls: [block] } }], 'session')).toEqual([
       { id: 'doc-a', sessionId: 'session', workspaceUrl: 'http://127.0.0.1:4318/?doc=doc-a' },
     ]);
   });
