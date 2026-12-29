@@ -130,6 +130,7 @@ export interface IntentMetricView {
 export interface IntentCategoryChartView {
   id: string;
   type: 'category_chart';
+  style?: 'bar' | 'line';
   label?: string;
   labels: string[];
   values: string[];
@@ -142,6 +143,8 @@ export interface IntentVectorView {
   label?: string;
   group?: string;
   scene: VectorScene;
+  /** Category chart whose live values drive indexed line widths. */
+  weightsFrom?: string;
 }
 export interface IntentTextView {
   id: string;
@@ -154,6 +157,7 @@ export type IntentView = IntentFunctionPlotView | IntentLineChartView | IntentMe
 
 export interface IntentDocumentV1 {
   version: 1;
+  drawing?: import('./drawing').Drawing;
   title: string;
   description?: string;
   theme?: IntentTheme;

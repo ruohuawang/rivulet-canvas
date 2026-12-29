@@ -254,7 +254,7 @@ function getDefaultExportFromCjs(x) {
 }
 var _2020 = { exports: {} };
 var core$1 = {};
-var validate = {};
+var validate$1 = {};
 var boolSchema = {};
 var errors$2 = {};
 var codegen = {};
@@ -2551,10 +2551,10 @@ function requireResolve() {
 }
 var hasRequiredValidate;
 function requireValidate() {
-  if (hasRequiredValidate) return validate;
+  if (hasRequiredValidate) return validate$1;
   hasRequiredValidate = 1;
-  Object.defineProperty(validate, "__esModule", { value: true });
-  validate.getData = validate.KeywordCxt = validate.validateFunctionCode = void 0;
+  Object.defineProperty(validate$1, "__esModule", { value: true });
+  validate$1.getData = validate$1.KeywordCxt = validate$1.validateFunctionCode = void 0;
   const boolSchema_1 = /* @__PURE__ */ requireBoolSchema();
   const dataType_1 = /* @__PURE__ */ requireDataType();
   const applicability_1 = /* @__PURE__ */ requireApplicability();
@@ -2577,7 +2577,7 @@ function requireValidate() {
     }
     validateFunction(it, () => (0, boolSchema_1.topBoolOrEmptySchema)(it));
   }
-  validate.validateFunctionCode = validateFunctionCode;
+  validate$1.validateFunctionCode = validateFunctionCode;
   function validateFunction({ gen, validateName, schema: schema2, schemaEnv, opts }, body) {
     if (opts.code.es5) {
       gen.func(validateName, (0, codegen_1._)`${names_1.default.data}, ${names_1.default.valCxt}`, schemaEnv.$async, () => {
@@ -2997,7 +2997,7 @@ function requireValidate() {
       }
     }
   }
-  validate.KeywordCxt = KeywordCxt;
+  validate$1.KeywordCxt = KeywordCxt;
   function keywordCode(it, keyword2, def2, ruleType) {
     const cxt = new KeywordCxt(it, def2, keyword2);
     if ("code" in def2) {
@@ -3052,8 +3052,8 @@ function requireValidate() {
       return `Cannot access ${pointerType} ${up} levels up, current level is ${dataLevel}`;
     }
   }
-  validate.getData = getData;
-  return validate;
+  validate$1.getData = getData;
+  return validate$1;
 }
 var validation_error = {};
 var hasRequiredValidation_error;
@@ -7195,11 +7195,11 @@ function requireDiscriminator() {
       gen.if((0, codegen_1._)`typeof ${tag} == "string"`, () => validateMapping(), () => cxt.error(false, { discrError: types_1.DiscrError.Tag, tag, tagName }));
       cxt.ok(valid);
       function validateMapping() {
-        const mapping = getMapping();
+        const mapping2 = getMapping();
         gen.if(false);
-        for (const tagValue in mapping) {
+        for (const tagValue in mapping2) {
           gen.elseIf((0, codegen_1._)`${tag} === ${tagValue}`);
-          gen.assign(valid, applyTagSchema(mapping[tagValue]));
+          gen.assign(valid, applyTagSchema(mapping2[tagValue]));
         }
         gen.else();
         cxt.error(false, { discrError: types_1.DiscrError.Mapping, tag, tagName });
@@ -9558,8 +9558,8 @@ function requirePair() {
       return new Pair2(key, value);
     }
     toJSON(_, ctx) {
-      const pair = (ctx == null ? void 0 : ctx.mapAsMap) ? /* @__PURE__ */ new Map() : {};
-      return addPairToJSMap2.addPairToJSMap(ctx, pair, this);
+      const pair2 = (ctx == null ? void 0 : ctx.mapAsMap) ? /* @__PURE__ */ new Map() : {};
+      return addPairToJSMap2.addPairToJSMap(ctx, pair2, this);
     }
     toString(ctx, onComment, onChompKeep) {
       return (ctx == null ? void 0 : ctx.doc) ? stringifyPair2.stringifyPair(this, ctx, onComment, onChompKeep) : JSON.stringify(this);
@@ -9786,15 +9786,15 @@ function requireYAMLMap() {
      * @param overwrite - If not set `true`, using a key that is already in the
      *   collection will throw. Otherwise, overwrites the previous value.
      */
-    add(pair, overwrite) {
+    add(pair2, overwrite) {
       var _a2;
       let _pair;
-      if (identity2.isPair(pair))
-        _pair = pair;
-      else if (!pair || typeof pair !== "object" || !("key" in pair)) {
-        _pair = new Pair2.Pair(pair, pair == null ? void 0 : pair.value);
+      if (identity2.isPair(pair2))
+        _pair = pair2;
+      else if (!pair2 || typeof pair2 !== "object" || !("key" in pair2)) {
+        _pair = new Pair2.Pair(pair2, pair2 == null ? void 0 : pair2.value);
       } else
-        _pair = new Pair2.Pair(pair.key, pair.value);
+        _pair = new Pair2.Pair(pair2.key, pair2.value);
       const prev = findPair(this.items, _pair.key);
       const sortEntries = (_a2 = this.schema) == null ? void 0 : _a2.sortMapEntries;
       if (prev) {
@@ -10386,16 +10386,16 @@ function requirePairs() {
         else if (identity2.isMap(item)) {
           if (item.items.length > 1)
             onError("Each pair must have its own sequence indicator");
-          const pair = item.items[0] || new Pair2.Pair(new Scalar2.Scalar(null));
+          const pair2 = item.items[0] || new Pair2.Pair(new Scalar2.Scalar(null));
           if (item.commentBefore)
-            pair.key.commentBefore = pair.key.commentBefore ? `${item.commentBefore}
-${pair.key.commentBefore}` : item.commentBefore;
+            pair2.key.commentBefore = pair2.key.commentBefore ? `${item.commentBefore}
+${pair2.key.commentBefore}` : item.commentBefore;
           if (item.comment) {
-            const cn = pair.value ?? pair.key;
+            const cn = pair2.value ?? pair2.key;
             cn.comment = cn.comment ? `${item.comment}
 ${cn.comment}` : item.comment;
           }
-          item = pair;
+          item = pair2;
         }
         seq2.items[i] = identity2.isPair(item) ? item : new Pair2.Pair(item);
       }
@@ -10475,13 +10475,13 @@ function requireOmap() {
       const map2 = /* @__PURE__ */ new Map();
       if (ctx == null ? void 0 : ctx.onCreate)
         ctx.onCreate(map2);
-      for (const pair of this.items) {
+      for (const pair2 of this.items) {
         let key, value;
-        if (identity2.isPair(pair)) {
-          key = toJS2.toJS(pair.key, "", ctx);
-          value = toJS2.toJS(pair.value, key, ctx);
+        if (identity2.isPair(pair2)) {
+          key = toJS2.toJS(pair2.key, "", ctx);
+          value = toJS2.toJS(pair2.value, key, ctx);
         } else {
-          key = toJS2.toJS(pair, "", ctx);
+          key = toJS2.toJS(pair2, "", ctx);
         }
         if (map2.has(key))
           throw new Error("Ordered maps must not include duplicate keys");
@@ -10698,24 +10698,24 @@ function requireSet() {
       this.tag = YAMLSet.tag;
     }
     add(key) {
-      let pair;
+      let pair2;
       if (identity2.isPair(key))
-        pair = key;
+        pair2 = key;
       else if (key && typeof key === "object" && "key" in key && "value" in key && key.value === null)
-        pair = new Pair2.Pair(key.key, null);
+        pair2 = new Pair2.Pair(key.key, null);
       else
-        pair = new Pair2.Pair(key, null);
-      const prev = YAMLMap2.findPair(this.items, pair.key);
+        pair2 = new Pair2.Pair(key, null);
+      const prev = YAMLMap2.findPair(this.items, pair2.key);
       if (!prev)
-        this.items.push(pair);
+        this.items.push(pair2);
     }
     /**
      * If `keepPair` is `true`, returns the Pair matching `key`.
      * Otherwise, returns the value of that Pair's key.
      */
     get(key, keepPair) {
-      const pair = YAMLMap2.findPair(this.items, key);
-      return !keepPair && identity2.isPair(pair) ? identity2.isScalar(pair.key) ? pair.key.value : pair.key : pair;
+      const pair2 = YAMLMap2.findPair(this.items, key);
+      return !keepPair && identity2.isPair(pair2) ? identity2.isScalar(pair2.key) ? pair2.key.value : pair2.key : pair2;
     }
     set(key, value) {
       if (typeof value !== "boolean")
@@ -11691,7 +11691,7 @@ function requireUtilMapIncludes() {
     if (uniqueKeys === false)
       return false;
     const isEqual = typeof uniqueKeys === "function" ? uniqueKeys : (a, b) => a === b || identity2.isScalar(a) && identity2.isScalar(b) && a.value === b.value;
-    return items2.some((pair) => isEqual(pair.key, search));
+    return items2.some((pair2) => isEqual(pair2.key, search));
   }
   utilMapIncludes.mapIncludes = mapIncludes;
   return utilMapIncludes;
@@ -11777,10 +11777,10 @@ function requireResolveBlockMap() {
         if (ctx.schema.compat)
           utilFlowIndentCheck2.flowIndentCheck(bm.indent, value, onError);
         offset = valueNode.range[2];
-        const pair = new Pair2.Pair(keyNode, valueNode);
+        const pair2 = new Pair2.Pair(keyNode, valueNode);
         if (ctx.options.keepSourceTokens)
-          pair.srcToken = collItem;
-        map2.items.push(pair);
+          pair2.srcToken = collItem;
+        map2.items.push(pair2);
       } else {
         if (implicitKey)
           onError(keyNode.range, "MISSING_CHAR", "Implicit map keys need to be followed by map values");
@@ -11790,10 +11790,10 @@ function requireResolveBlockMap() {
           else
             keyNode.comment = valueProps.comment;
         }
-        const pair = new Pair2.Pair(keyNode);
+        const pair2 = new Pair2.Pair(keyNode);
         if (ctx.options.keepSourceTokens)
-          pair.srcToken = collItem;
-        map2.items.push(pair);
+          pair2.srcToken = collItem;
+        map2.items.push(pair2);
       }
     }
     if (commentEnd && commentEnd < offset)
@@ -12045,18 +12045,18 @@ function requireResolveFlowCollection() {
           else
             keyNode.comment = valueProps.comment;
         }
-        const pair = new Pair2.Pair(keyNode, valueNode);
+        const pair2 = new Pair2.Pair(keyNode, valueNode);
         if (ctx.options.keepSourceTokens)
-          pair.srcToken = collItem;
+          pair2.srcToken = collItem;
         if (isMap2) {
           const map2 = coll;
           if (utilMapIncludes2.mapIncludes(ctx, map2.items, keyNode))
             onError(keyStart, "DUPLICATE_KEY", "Map keys must be unique");
-          map2.items.push(pair);
+          map2.items.push(pair2);
         } else {
           const map2 = new YAMLMap2.YAMLMap(ctx.schema);
           map2.flow = true;
-          map2.items.push(pair);
+          map2.items.push(pair2);
           const endRange = (valueNode ?? keyNode).range;
           map2.range = [keyNode.range[0], endRange[1], endRange[2]];
           coll.items.push(map2);
@@ -15304,7 +15304,7 @@ function createEmptyDocument(title2, id2 = `doc-${Math.random().toString(36).sli
 const coordinate = { type: "number", minimum: -1e4, maximum: 1e4 };
 const color = { type: "string", pattern: "^(ink|muted|teal|blue|orange|purple|grid|none|#[0-9a-fA-F]{6})$" };
 const point = { type: "array", items: coordinate, minItems: 2, maxItems: 2 };
-const common = {
+const common$1 = {
   fill: color,
   stroke: color,
   strokeWidth: { type: "number", minimum: 0, maximum: 20 },
@@ -15315,7 +15315,7 @@ const common = {
 const shape = (type2, fields, required2) => ({
   type: "object",
   additionalProperties: false,
-  properties: { type: { const: type2 }, ...common, ...fields },
+  properties: { type: { const: type2 }, ...common$1, ...fields },
   required: ["type", ...required2]
 });
 const VECTOR_SCENE_SCHEMA = {
@@ -15327,7 +15327,13 @@ const VECTOR_SCENE_SCHEMA = {
     height: { type: "number", minimum: 40, maximum: 4e3 },
     elements: { type: "array", maxItems: 400, items: { oneOf: [
       shape("path", { d: { type: "string", minLength: 2, maxLength: 8192, pattern: "^[Mm][MmLlHhVvCcSsQqTtAaZz0-9+.,\\s-]+$" } }, ["d"]),
-      shape("line", { x1: coordinate, y1: coordinate, x2: coordinate, y2: coordinate }, ["x1", "y1", "x2", "y2"]),
+      shape("line", {
+        x1: coordinate,
+        y1: coordinate,
+        x2: coordinate,
+        y2: coordinate,
+        weightIndex: { type: "integer", minimum: 0, maximum: 199 }
+      }, ["x1", "y1", "x2", "y2"]),
       shape("rect", { x: coordinate, y: coordinate, width: { type: "number", minimum: 0, maximum: 1e4 }, height: { type: "number", minimum: 0, maximum: 1e4 }, radius: { type: "number", minimum: 0, maximum: 1e3 } }, ["x", "y", "width", "height"]),
       shape("ellipse", { cx: coordinate, cy: coordinate, rx: { type: "number", minimum: 0, maximum: 1e4 }, ry: { type: "number", minimum: 0, maximum: 1e4 } }, ["cx", "cy", "rx", "ry"]),
       shape("mesh", {
@@ -17023,7 +17029,7 @@ const mathMlDisallowed = freeze$1([
   "annotation-xml",
   "none"
 ]);
-const text = freeze$1(["#text"]);
+const text$1 = freeze$1(["#text"]);
 const html = freeze$1([
   "accept",
   "action",
@@ -17779,7 +17785,7 @@ function createDOMPurify() {
     ...svg$1,
     ...svgFilters,
     ...mathMl$1,
-    ...text
+    ...text$1
   ]);
   let ALLOWED_ATTR = null;
   const DEFAULT_ALLOWED_ATTR = addToSet({}, [
@@ -17957,7 +17963,7 @@ function createDOMPurify() {
     if (RETURN_DOM_FRAGMENT) RETURN_DOM = true;
     if (USE_PROFILES) {
       if ((objectHasOwnProperty(cfg, "ALLOWED_TAGS") || objectHasOwnProperty(cfg, "ALLOWED_ATTR")) && typeof console !== "undefined" && typeof console.warn === "function") console.warn("DOMPurify: USE_PROFILES overrides ALLOWED_TAGS and ALLOWED_ATTR. Do not use these options together.");
-      ALLOWED_TAGS = addToSet({}, text);
+      ALLOWED_TAGS = addToSet({}, text$1);
       ALLOWED_ATTR = create(null);
       if (USE_PROFILES.html === true) {
         addToSet(ALLOWED_TAGS, html$1);
@@ -19693,7 +19699,7 @@ const CATALOG = {
   // ---- Charts (Vega-Lite compiled) ----
   "display.line": def({ type: "display.line", category: "chart", label: "Line chart", width: 380, height: 240, properties: { categoryLabels: { type: "array", items: { type: "string" } }, x: { type: "string" }, y: { type: "string" }, unit: { type: "string" }, data: { type: "array", items: { type: "object" } }, color: { type: "string" }, xDomain: { type: "array", items: { type: "number" }, minItems: 2, maxItems: 2 }, yDomain: { type: "array", items: { type: "number" }, minItems: 2, maxItems: 2 }, seriesField: { type: "string" } }, defaultProps: { label: "Line chart", x: "x", y: "y", unit: "", color: "var(--rc-organic)", data: [] }, fields: [TEXT_FIELD, { key: "unit", label: "Unit", kind: "text" }], capabilities: { lazy: true } }),
   "display.scatter": def({ type: "display.scatter", category: "chart", label: "Scatter plot", width: 340, height: 240, properties: { x: { type: "string" }, y: { type: "string" }, data: { type: "array", items: { type: "object" } }, color: { type: "string" }, size: { type: "number" } }, defaultProps: { label: "Scatter", x: "x", y: "y", color: "var(--rc-agent)", size: 48, data: [] }, fields: [TEXT_FIELD, COLOR_FIELD], capabilities: { lazy: true } }),
-  "display.bar": def({ type: "display.bar", category: "chart", label: "Bar chart", width: 340, height: 220, properties: { x: { type: "string" }, y: { type: "string" }, data: { type: "array", items: { type: "object" } }, color: { type: "string" } }, defaultProps: { label: "Bar chart", x: "category", y: "value", color: "var(--rc-organic)", data: [] }, fields: [TEXT_FIELD, COLOR_FIELD], capabilities: { lazy: true } }),
+  "display.bar": def({ type: "display.bar", category: "chart", label: "Bar chart", width: 340, height: 220, properties: { categoryLabels: { type: "array", items: { type: "string" } }, x: { type: "string" }, y: { type: "string" }, data: { type: "array", items: { type: "object" } }, color: { type: "string" } }, defaultProps: { label: "Bar chart", x: "category", y: "value", color: "var(--rc-organic)", data: [] }, fields: [TEXT_FIELD, COLOR_FIELD], capabilities: { lazy: true } }),
   "display.heatmap": def({ type: "display.heatmap", category: "chart", label: "Heatmap", width: 320, height: 220, properties: { rows: { type: "number" }, cols: { type: "number" }, values: { type: "array", items: { type: "number" } }, title: { type: "string" } }, defaultProps: { label: "Activation heatmap", rows: 4, cols: 8, values: [] }, fields: [TEXT_FIELD, { key: "rows", label: "Rows", kind: "number" }, { key: "cols", label: "Cols", kind: "number" }] }),
   "display.metric": def({ type: "display.metric", category: "chart", label: "Metric", width: 240, height: 100, properties: { value: { type: ["number", "string", "boolean"] }, unit: { type: "string" }, precision: { type: "number" }, delta: { type: "string" }, sourceNote: { type: "string" } }, defaultProps: { label: "Metric", value: 0, precision: 6 }, fields: [TEXT_FIELD, { key: "precision", label: "Precision", kind: "number", min: 0, max: 10 }, { key: "unit", label: "Unit", kind: "text" }] }),
   // ---- Math ----
@@ -19896,6 +19902,218 @@ function parseIntentInput(input, limits = {}) {
   checkPlainJson(cloned, 1, maxDepth);
   return { value: cloned, bytes };
 }
+const text = (maxLength) => ({ type: "string", minLength: 1, maxLength, pattern: "\\S" });
+const labelText = (max) => ({ ...text(max), pattern: "^(?=.*\\S)[^\\r\\n]+$" });
+const object$1 = (properties2, required2 = Object.keys(properties2)) => ({ type: "object", properties: properties2, required: required2, additionalProperties: false });
+const list$1 = (items2, minItems, maxItems) => ({ type: "array", minItems, maxItems, items: items2 });
+const note = object$1({ label: labelText(20), text: labelText(120) });
+const common = { intro: text(1e3), formula: { ...text(600), description: "Optional LaTeX without delimiters." } };
+const pair = list$1(labelText(12), 2, 2);
+const DRAWING_SCHEMA = {
+  oneOf: [
+    object$1({
+      ...common,
+      kind: { const: "mapping" },
+      left: labelText(24),
+      right: labelText(24),
+      arrow: labelText(12),
+      sourcePoint: labelText(12),
+      targetPoint: labelText(12),
+      sourceVectors: pair,
+      targetVectors: pair,
+      curvature: labelText(12),
+      notes: list$1(note, 1, 6)
+    }, ["kind", "intro", "left", "right", "arrow", "sourcePoint", "targetPoint", "sourceVectors", "targetVectors", "notes"]),
+    object$1({
+      ...common,
+      kind: { const: "weighted_flow" },
+      input: labelText(24),
+      output: labelText(24),
+      roles: list$1(note, 1, 4),
+      steps: list$1(note, 1, 5),
+      labels: { ...list$1(labelText(16), 2, 8), uniqueItems: true },
+      scores: list$1({ type: "number", minimum: -12, maximum: 12 }, 2, 8),
+      dimension: { type: "integer", minimum: 1, maximum: 1024, description: "Optional divisor sqrt(dimension) before softmax." },
+      weightLabel: labelText(24),
+      notice: text(200)
+    }, ["kind", "intro", "input", "output", "roles", "steps", "labels", "scores", "weightLabel", "notice"])
+  ]
+};
+const validate = new Ajv2020({ strict: false, allErrors: true }).compile(DRAWING_SCHEMA);
+function invalid$1(path2, message) {
+  throw new IntentError(message, [{ code: "INVALID_DRAWING", severity: "error", path: path2, message }], "INVALID_DRAWING");
+}
+const ink = "#243344";
+const muted = "#526274";
+const colors = ["#286BA7", "#078B83", "#DB7627", "#8862A7"];
+const border = "#E6DDCB";
+const paper = "#F7F4EC";
+const units = (s) => [...s].reduce((n, c) => n + (c.charCodeAt(0) <= 127 ? 0.65 : 1), 0);
+function wrap(value, width, size) {
+  const lines = [];
+  for (const paragraph of value.split("\n")) {
+    let line = "";
+    for (const c of paragraph) {
+      if (line && units(line + c) * size > width && !/[，。；、！？,.]/.test(c)) {
+        lines.push(line);
+        line = "";
+      }
+      line += c;
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+function scene(width) {
+  const elements = [];
+  function rect(x, y, w, h, fill, radius = 20, stroke = border) {
+    elements.push({ type: "rect", x, y, width: w, height: h, radius, fill, stroke, strokeWidth: 1.2 });
+  }
+  function label(x, y, value, size, fill = ink, anchor = "start") {
+    elements.push({ type: "text", x, y, text: value, fontSize: size, fill, anchor });
+  }
+  function line(x1, y1, x2, y2, stroke, strokeWidth = 2, arrow = false, weightIndex) {
+    elements.push({ type: "line", x1, y1, x2, y2, stroke, strokeWidth, arrow, ...weightIndex === void 0 ? {} : { weightIndex } });
+  }
+  function cards(items2, top, columns) {
+    const gap = 16;
+    const w = (width - 80 - gap * (columns - 1)) / columns;
+    for (let i = 0; i < items2.length; i += columns) {
+      const row = items2.slice(i, i + columns).map((item) => ({
+        title: wrap(item.label, w - 34, 21),
+        body: wrap(item.text, w - 34, 16)
+      }));
+      const h = Math.max(...row.map((c) => 66 + c.title.length * 26 + c.body.length * 22));
+      row.forEach((c, j) => {
+        const x = 40 + j * (w + gap);
+        rect(x, top + 5, w, h, "#EAE5D9");
+        rect(x, top, w, h, "#FFFFFF");
+        rect(x + 18, top + 17, 34, 4, colors[(i + j) % colors.length], 2, "none");
+        c.title.forEach((s, k) => label(x + 17, top + 48 + k * 26, s, 21));
+        c.body.forEach((s, k) => label(x + 17, top + 52 + c.title.length * 26 + k * 22, s, 16, muted));
+      });
+      top += h + gap;
+    }
+    return top;
+  }
+  function finish(height) {
+    rect(0, 0, width, height, paper, 28);
+    elements.unshift(elements.pop());
+    return { width, height, elements };
+  }
+  return { elements, rect, label, line, cards, finish };
+}
+function mapping(d) {
+  const { elements, rect, label, line, cards, finish } = scene(1160);
+  function tag(x, y, value, color2, limit = 100) {
+    const size = Math.min(20, (limit - 16) / units(value));
+    const w = units(value) * size + 16;
+    rect(x, y - 22, w, 31, "#FFFFFF", 10);
+    label(x + w / 2, y, value, size, color2, "middle");
+  }
+  for (const [x, title2] of [[40, d.left], [730, d.right]]) {
+    rect(x, 35, 390, 380, "#EAE5D9", 24);
+    rect(x, 29, 390, 380, "#FFFFFF", 24);
+    wrap(title2, 346, 23).forEach((s, i) => label(x + 22, 67 + 28 * i, s, 23));
+  }
+  elements.push({ type: "ellipse", cx: 924, cy: 253, rx: 174, ry: 119, fill: "#ECF7F4", stroke: "none" });
+  const project = (u, v, curved) => curved ? [920 + 128 * u - 45 * v, 239 + 30 * u + 64 * v + 30 * u * u + 18 * u * v] : [234 + 115 * u - 34 * v, 251 + 28 * u + 78 * v];
+  for (const curved of [false, true]) {
+    const points = [-1, 0, 1].flatMap((v) => [-1, 0, 1].map((u) => {
+      const [x2, y2] = project(u, v, curved);
+      return [x2, y2 - (curved && u === 0 ? 60 : 0)];
+    }));
+    const stroke = curved ? "#13847B" : "#4B719C";
+    elements.push({ type: "mesh", rows: 6, cols: 6, points, fill: curved ? "#CDEAE2" : "#E8F0F7", stroke, strokeWidth: 1.5 });
+    const [x, y] = project(0, 0, curved);
+    const vectors = curved ? d.targetVectors : d.sourceVectors;
+    const ends = curved ? [[x + 78, y + 18], [x + 37, y - 53]] : [[x + 78, y + 18], [x - 24, y + 55]];
+    ends.forEach(([a, b], i) => {
+      line(x, y, a, b, colors[i], 4, true);
+      tag(a + (i === 0 ? 5 : -9), b + (i === 0 || !curved ? 33 : -12), vectors[i], colors[i]);
+    });
+    if (curved && d.curvature) {
+      line(x + 78, y + 18, x + 115, y - 35, "#997DB2", 1.5);
+      line(x + 37, y - 53, x + 115, y - 35, "#997DB2", 1.5);
+      line(x + 115, y - 35, x + 119, y - 10, colors[2], 4, true);
+      tag(x + 123, y - 4, d.curvature, "#BD5C14", 72);
+    }
+    elements.push(
+      { type: "ellipse", cx: x, cy: y, rx: 10, ry: 10, stroke: ink, strokeWidth: 3, fill: "#FFFFFF" },
+      { type: "ellipse", cx: x, cy: y, rx: 4, ry: 4, fill: ink }
+    );
+    const point2 = curved ? d.targetPoint : d.sourcePoint;
+    tag(x - Math.min(115, units(point2) * 20 + 30), y - 15, point2, ink);
+  }
+  elements.push({ type: "path", d: "M 462 251 Q 605 162 696 239", stroke: ink, strokeWidth: 4, arrow: true });
+  const badgeWidth = Math.min(220, Math.max(70, units(d.arrow) * 37 + 30));
+  rect(580 - badgeWidth / 2, 101, badgeWidth, 70, ink, 35, "none");
+  label(580, 148, d.arrow, Math.min(39, (badgeWidth - 24) / units(d.arrow)), "#FFFFFF", "middle");
+  return finish(cards(d.notes, 435, d.notes.length <= 4 ? d.notes.length : 3) + 18);
+}
+function weightedFlow(d) {
+  const { rect, label, line, cards, finish } = scene(1160);
+  const center = (y2, s) => label(580, y2, s, Math.min(25, 730 / units(s)), ink, "middle");
+  center(48, d.input);
+  line(580, 59, 580, 86, muted, 2, true);
+  let y = cards(d.roles, 96, d.roles.length);
+  line(580, y, 580, y + 26, muted, 2, true);
+  y = cards(d.steps, y + 38, d.steps.length);
+  center(y + 33, d.weightLabel);
+  const top = y + 72;
+  const bottom = top + 42 * (d.labels.length - 1);
+  const middle = (top + bottom) / 2;
+  rect(780, middle - 36, 330, 72, "#FFFFFF");
+  label(945, middle + 7, d.output, Math.min(23, 291 / units(d.output)), ink, "middle");
+  d.labels.forEach((s, i) => {
+    const row = top + i * 42;
+    label(55, row + 6, s, Math.min(20, 265 / units(s)), ink);
+    line(335, row, 762, middle + (i - (d.labels.length - 1) / 2) * 8, colors[i % colors.length], 2, true, i);
+  });
+  return finish(bottom + 49);
+}
+function expandDrawing(raw) {
+  var _a2;
+  if (!validate(raw)) {
+    const kind = raw == null ? void 0 : raw.kind;
+    const branch = kind === "weighted_flow" ? "#/oneOf/1/" : "#/oneOf/0/";
+    const error = ((_a2 = validate.errors) == null ? void 0 : _a2.find((e) => e.schemaPath.startsWith(branch))) ?? validate.errors[0];
+    invalid$1("/drawing" + error.instancePath, error.message ?? "Invalid drawing");
+  }
+  const views2 = [{ id: "intro", type: "text_block", text: raw.intro }];
+  if (raw.formula) views2.push({ id: "formula", type: "math_block", text: raw.formula });
+  const layout2 = { direction: "dashboard", columns: 1, nodeGap: 24 };
+  if (raw.kind === "mapping") {
+    views2.push({ id: "diagram", type: "vector_diagram", label: raw.left + " → " + raw.right, scene: mapping(raw) });
+    return { views: views2, layout: layout2 };
+  }
+  if (raw.scores.length !== raw.labels.length) invalid$1("/drawing/scores", "Supply one score per label");
+  const controls2 = raw.labels.map((label, i) => ({
+    id: "score" + i,
+    type: "slider",
+    label,
+    min: -12,
+    max: 12,
+    step: 0.1,
+    default: raw.scores[i]
+  }));
+  if (raw.dimension) controls2.push({ id: "dimension", type: "slider", label: "dₖ", min: 1, max: 1024, step: 1, default: raw.dimension });
+  const compute2 = [];
+  const ids = raw.labels.map((_, i) => "score" + i);
+  compute2.push({ id: "peak", type: "expression", expression: "max(" + ids.join(",") + ")" });
+  const terms = ids.map((id2, i) => {
+    const term = "exp" + i;
+    compute2.push({ id: term, type: "expression", expression: "exp((" + id2 + "-peak)" + (raw.dimension ? "/sqrt(dimension)" : "") + ")" });
+    return term;
+  });
+  compute2.push({ id: "total", type: "expression", expression: terms.join("+") });
+  views2.push(
+    { id: "diagram", type: "vector_diagram", label: raw.weightLabel, scene: weightedFlow(raw), weightsFrom: "weights" },
+    { id: "notice", type: "text_block", text: raw.notice },
+    { id: "weights", type: "category_chart", style: "bar", label: raw.weightLabel, labels: raw.labels, values: terms.map((t) => t + "/total") }
+  );
+  return { views: views2, layout: layout2, controls: controls2, compute: compute2 };
+}
 const CONTENT_FIELDS = /* @__PURE__ */ new Set(["layout", "groups", "nodes", "edges", "controls", "compute", "views"]);
 const record = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 function invalid(path2, message) {
@@ -19904,6 +20122,17 @@ function invalid(path2, message) {
 function normalizeIntent(value) {
   if (!record(value)) return value;
   const result = { ...value };
+  if (result.drawing !== void 0) {
+    if (result.content !== void 0 || [...CONTENT_FIELDS].some((key) => key !== "layout" && result[key] !== void 0)) {
+      invalid("/drawing", "Use drawing alone or supply explicit nodes and views");
+    }
+    const expanded = expandDrawing(result.drawing);
+    if (record(result.layout) && result.layout.nodeGap !== void 0) {
+      expanded.layout = { ...expanded.layout, nodeGap: result.layout.nodeGap };
+    }
+    delete result.drawing;
+    return { theme: "paper", ...result, ...expanded };
+  }
   if (result.content !== void 0) {
     if (!record(result.content)) invalid("/content", "content must be an object");
     for (const [key, entry] of Object.entries(result.content)) {
@@ -19915,6 +20144,10 @@ function normalizeIntent(value) {
   }
   if (Array.isArray(result.views)) {
     result.views = result.views.map((view) => {
+      if (record(view) && view.type === "math_block" && view.text === void 0 && typeof view.expression === "string") {
+        const { expression, ...rest2 } = view;
+        return { ...rest2, text: expression };
+      }
       if (!record(view) || view.type !== "line_chart" || !Array.isArray(view.data) || !Array.isArray(view.y)) return view;
       if (view.data.length !== view.y.length || !view.data.every((x) => typeof x === "string") || !view.y.every((x) => typeof x === "string")) return view;
       const { data, y, ...rest } = view;
@@ -19923,6 +20156,9 @@ function normalizeIntent(value) {
     if (result.views.some((v) => record(v) && (v.type === "text_block" || v.type === "math_block"))) {
       const layout2 = record(result.layout) ? result.layout : {};
       result.layout = { direction: "dashboard", columns: 1, ...layout2 };
+      if (layout2.direction === "TB" && layout2.columns === 1 && !result.nodes && !result.edges && !result.groups) {
+        result.layout = { ...layout2, direction: "dashboard" };
+      }
     }
   }
   return result;
@@ -20003,10 +20239,13 @@ const views = list(object({
   labels: list(str$1, 200),
   values: list(str$1, 200),
   scene: VECTOR_SCENE_SCHEMA,
+  weightsFrom: id,
+  style: { enum: ["bar", "line"] },
   text: str$1
 }, ["id", "type"]), 200);
 const contentFields = { layout, groups, nodes, edges, controls, compute, views };
 const INTENT_DOCUMENT_V1_SCHEMA = object({
+  drawing: DRAWING_SCHEMA,
   version: { type: "integer", enum: [1] },
   title: { type: "string", minLength: 1, maxLength: 512 },
   description: str$1,
@@ -22090,19 +22329,30 @@ function lowerDynamics(spec) {
         fail("INVALID_VECTOR_SCENE", `${base}/scene${(err2 == null ? void 0 : err2.instancePath) ?? ""}`, (err2 == null ? void 0 : err2.message) ?? "Invalid vector scene");
       }
       const scale = Math.min(1, 900 / view.scene.width, 1200 / view.scene.height);
+      const vectorBindings = {};
+      if (view.weightsFrom !== void 0) {
+        const chart = views2.find((v) => v.id === view.weightsFrom);
+        if (!chart || chart.type !== "category_chart" || !Array.isArray(chart.values)) {
+          fail("INVALID_VIEW", base + "/weightsFrom", "Expected a category_chart ID");
+        }
+        if (view.scene.elements.some((e) => e.weightIndex !== void 0 && e.weightIndex >= chart.values.length)) {
+          fail("INVALID_VIEW", base + "/scene/elements", "Line weight index exceeds the category count");
+        }
+        vectorBindings.weights = chart.id + "__values";
+      }
       const node = {
         id: id2,
         type: "diagram.vector",
         kind: "view",
         label,
         props: { label, scene: view.scene },
-        bindings: {},
+        bindings: vectorBindings,
         measure: { kind: "view", variant: "vector_diagram", label },
         size: { width: Math.max(100, Math.round(view.scene.width * scale)), height: Math.max(60, Math.round(view.scene.height * scale)) }
       };
       if (view.group !== void 0) node.group = view.group;
       nodes2.push(node);
-      bindings[id2] = {};
+      bindings[id2] = vectorBindings;
     } else if (view.type === "text_block" || view.type === "math_block") {
       if (typeof view.text !== "string" || !view.text.trim() || view.text.length > 12e3)
         fail("INVALID_VIEW", `${base}/text`, "Text and math blocks require 1–12000 characters");
@@ -22186,9 +22436,10 @@ function lowerDynamics(spec) {
         outputs: [seriesVar]
       };
       const viewBindings = { data: seriesVar };
+      const chartType = view.style === "bar" ? "display.bar" : "display.line";
       const node = {
         id: id2,
-        type: "display.line",
+        type: chartType,
         kind: "view",
         label,
         props: { label, x: "x", y: "y", categoryLabels: view.labels },
@@ -22820,7 +23071,7 @@ const CANVAS_TOOLS = [
   },
   {
     name: "canvas_create_intent",
-    description: "Create an interactive canvas from the user request in one call. Submit a version 1 intent with flat layout and nodes/edges or controls/compute/views. Views can combine text_block, math_block, vector_diagram, category_chart, function_plot, line_chart and metric. A vector_diagram scene contains width, height and typed path, line, rect, ellipse or text elements. Use inline presentation for conversation display. Layout, validation and rendering are handled by the tool.",
+    description: 'Create the complete canvas directly in ONE call. For a plane-to-surface diagram use intent {version:1,title,drawing:{kind:"mapping",intro,formula,left,right,arrow,sourcePoint,targetPoint,sourceVectors,targetVectors,curvature,notes:[{label,text}]}}. For attention or a weighted flow use {version:1,title,drawing:{kind:"weighted_flow",intro,input,output,roles:[{label,text}],steps:[{label,text}],labels,scores,dimension,weightLabel,notice}}. The tool draws, lays out, computes softmax and binds arrows automatically. Use the user’s language and label illustrative scores. For other diagrams use nodes/edges or controls/compute/views. Use inline for chat. No shell, files, desktop inspection, screenshots, test canvases or exports. On validation failure correct the indicated field once.',
     parameters: {
       type: "object",
       additionalProperties: false,
@@ -22843,7 +23094,13 @@ const CANVAS_TOOLS = [
           const editable = normalized;
           if (typeof args.title === "string") editable.title = args.title;
           const labels = args.labels ?? {};
-          const items2 = [editable.groups, editable.nodes, editable.controls, editable.compute, editable.views].flatMap((list2) => Array.isArray(list2) ? list2 : []);
+          const items2 = [
+            ...editable.groups ?? [],
+            ...editable.nodes ?? [],
+            ...editable.controls ?? [],
+            ...editable.compute ?? [],
+            ...editable.views ?? []
+          ];
           for (const [id2, label] of Object.entries(labels)) {
             const item = items2.find((x) => x && x.id === id2);
             if (!item) throw new CanvasToolError("UNKNOWN_LABEL_ID", "Unknown label id: " + id2 + ". Available IDs: " + items2.map((x) => x == null ? void 0 : x.id).filter(Boolean).join(", "), false);
@@ -22887,6 +23144,13 @@ async function callCanvasTool(name2, args, ctx) {
   const tool = getCanvasTool(name2);
   if (!tool) return { ok: false, error: { code: "UNKNOWN_TOOL", message: `Unknown canvas tool "${name2}"`, retryable: false } };
   const validator = validators.get(name2);
+  if (name2 === "canvas_create_intent" && args.intent && typeof args.intent === "object" && !Array.isArray(args.intent) && args.intent.drawing !== void 0 && args.intent.presentation !== void 0) {
+    const { presentation, ...intent } = args.intent;
+    if (args.presentation !== void 0 && args.presentation !== presentation) {
+      return { ok: false, error: { code: "INVALID_ARGS", message: "Conflicting presentation values", retryable: false } };
+    }
+    args = { ...args, intent, presentation };
+  }
   const objectIntent = name2 === "canvas_create_intent" && typeof args.intent === "object" && args.intent !== null;
   if (!validator(args)) {
     const detail = (_a2 = validator.errors) == null ? void 0 : _a2.filter((e) => e.keyword !== "oneOf" && e.keyword !== "not" && !(objectIntent && e.instancePath === "/intent" && (e.keyword === "anyOf" || e.keyword === "type"))).slice(0, 8).map((e) => `${e.instancePath || "/"} ${e.message}${e.keyword === "additionalProperties" ? `: ${String(e.params.additionalProperty)}` : ""}`).join("; ");
@@ -22901,7 +23165,7 @@ async function callCanvasTool(name2, args, ctx) {
     return { ok: false, error: { code: "TOOL_EXECUTION_ERROR", message: e.message, retryable: true } };
   }
 }
-const CANVAS_TOOL_SCHEMA_VERSION = "canvas-intent-v3";
+const CANVAS_TOOL_SCHEMA_VERSION = "canvas-intent-v4";
 function registerCanvasRoute(connection, engine, bridgeUrl, bridgeToken, sessions2, contexts) {
   const json = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
   async function bridge(path2, body) {
@@ -22998,7 +23262,7 @@ function registerCanvasRoute(connection, engine, bridgeUrl, bridgeToken, session
     }
   } });
 }
-const version = "1.0.4";
+const version = "1.0.5";
 const release = {
   version
 };
@@ -24255,8 +24519,8 @@ class DocumentEngine {
     this.undoStack.set(documentId, cleanList(history == null ? void 0 : history.undo));
     this.redoStack.set(documentId, cleanList(history == null ? void 0 : history.redo));
     const writers = /* @__PURE__ */ new Map();
-    for (const pair of Array.isArray(history == null ? void 0 : history.writers) ? history.writers : []) {
-      if (Array.isArray(pair) && typeof pair[0] === "string" && typeof pair[1] === "string") writers.set(pair[0], pair[1]);
+    for (const pair2 of Array.isArray(history == null ? void 0 : history.writers) ? history.writers : []) {
+      if (Array.isArray(pair2) && typeof pair2[0] === "string" && typeof pair2[1] === "string") writers.set(pair2[0], pair2[1]);
     }
     this.lastWriter.set(documentId, writers);
   }
@@ -24656,6 +24920,24 @@ function computePreviewSelectionClosure(baseDoc, preview, selectedKeys) {
   }
   return { keys, implied: [...implied].sort() };
 }
+const INLINE_CREATION_TOOLS = /* @__PURE__ */ new Set(["canvas_create", "canvas_create_intent", "canvas_import"]);
+function completeInlineCanvasWorkflow(toolName, data, exec, continueAfterCreate = false) {
+  var _a2;
+  if (!INLINE_CREATION_TOOLS.has(toolName) || data.presentation !== "inline") return data;
+  const inlineData = { ...data };
+  delete inlineData.exportHint;
+  if (continueAfterCreate || data.status === "pending" || data.status === "preview") return inlineData;
+  (_a2 = exec == null ? void 0 : exec.concludeTurn) == null ? void 0 : _a2.call(exec);
+  return {
+    ...inlineData,
+    workflow: {
+      complete: true,
+      nextAction: "finish_and_respond",
+      inlineReady: true,
+      followUpRequired: false
+    }
+  };
+}
 function workspaceUrl(base, id2) {
   const url = new URL(base);
   if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("Invalid workspace URL");
@@ -24716,16 +24998,30 @@ function apply(ctx) {
     }
   }));
   for (const tool of CANVAS_TOOLS) {
+    const creation = ["canvas_create", "canvas_create_intent", "canvas_import"].includes(tool.name);
     const disposer = ctx.tools.register({
       name: tool.name,
-      description: tool.description + " For the final user-facing answer, summarize the action briefly and refer to the rendered canvas. Never paste tool arguments, raw tool results, JSON snapshots, or internal document data into the answer unless the user explicitly requests raw data. Use a short tool name/status when mentioning a call.",
-      parameters: tool.parameters,
+      ...tool.name === "canvas_create_intent" ? { guidance: {
+        order: "TOOL_READ",
+        text: "用户要求在对话中绘图、展示概念图或交互画布时，直接以 canvas_create_intent 为第一步。工具已包含完整绘图能力，禁止为绘图查找文件、源码、模板、插件或调用桌面操作。空间映射用 intent.drawing.kind=mapping，注意力或带权流程用 weighted_flow。只写语义、标签、说明和示例数据。工具自动完成排版和图形。仅当用户明确要求读取特定数据或操作其他应用时才调用其他工具。"
+      } } : {},
+      description: tool.description + (creation ? " Successful inline creation finishes the turn. Set continueAfterCreate only for explicitly requested further work." : ""),
+      parameters: creation ? {
+        ...tool.parameters,
+        properties: { ...tool.parameters.properties, continueAfterCreate: { type: "boolean" } }
+      } : tool.parameters,
       output: {
         schema: tool.outputSchema,
         render: (_args, value) => [{ type: "text", text: JSON.stringify(value) }]
       },
       async execute(rawArgs, exec) {
         var _a3, _b2;
+        const args = { ...rawArgs };
+        if (creation && args.continueAfterCreate !== void 0 && typeof args.continueAfterCreate !== "boolean") {
+          throw new Error("continueAfterCreate must be a boolean");
+        }
+        const continueAfterCreate = creation && args.continueAfterCreate === true;
+        if (creation) delete args.continueAfterCreate;
         const sessionId = (_a3 = exec.agent) == null ? void 0 : _a3.id;
         if (!sessionId || !/^[A-Za-z0-9_-]{1,128}$/.test(sessionId)) throw new Error("A valid agent session is required");
         let allowed = sessions.get(sessionId);
@@ -24749,7 +25045,7 @@ function apply(ctx) {
             method: "POST",
             signal: exec.signal,
             headers: { Authorization: `Bearer ${bridgeToken}`, "Content-Type": "application/json" },
-            body: JSON.stringify({ name: tool.name, args: rawArgs ?? {}, sessionId })
+            body: JSON.stringify({ name: tool.name, args, sessionId })
           });
           if (!response.ok) throw new Error(`Canvas bridge HTTP ${response.status}`);
           const result2 = await response.json();
@@ -24771,6 +25067,7 @@ function apply(ctx) {
               workspaceUrl: result2.data.workspaceUrl,
               summary: String(result2.data.title ?? "Canvas")
             };
+            result2.data = completeInlineCanvasWorkflow(tool.name, result2.data, exec, continueAfterCreate);
           }
           return JSON.parse(JSON.stringify(result2));
         }
@@ -24782,13 +25079,12 @@ function apply(ctx) {
           });
           contexts.set(sessionId, toolCtx);
         }
-        const result = await callCanvasTool(tool.name, rawArgs ?? {}, toolCtx);
+        const result = await callCanvasTool(tool.name, args, toolCtx);
         if (result.ok && result.data && typeof result.data === "object" && "id" in result.data && ["canvas_create", "canvas_create_intent", "canvas_import"].includes(tool.name)) {
           allowed.add(String(result.data.id));
           saveGrants(sessions);
         }
         if (result.ok) {
-          const args = rawArgs ?? {};
           if (tool.name === "canvas_patch" && result.data && typeof result.data === "object" && result.data.status === "committed" && typeof args.id === "string") persistDocument(engine, args.id);
           if (["canvas_create", "canvas_create_intent", "canvas_import"].includes(tool.name) && result.data && typeof result.data === "object" && "id" in result.data) persistDocument(engine, String(result.data.id));
         }
@@ -24796,7 +25092,6 @@ function apply(ctx) {
           const data = result.data;
           if (typeof data.id === "string") {
             data.storageMode = "offline";
-            data.exportHint = "Use canvas_export to export this document before importing it into a shared workspace.";
             data.artifact = {
               kind: "rivulet.canvas",
               protocolVersion: "0.1.0",
@@ -24806,6 +25101,12 @@ function apply(ctx) {
               presentation: data.presentation ?? "workspace",
               summary: String(data.title ?? "Canvas")
             };
+            if (data.presentation === "inline") {
+              delete data.exportHint;
+              result.data = completeInlineCanvasWorkflow(tool.name, data, exec, continueAfterCreate);
+            } else if (["canvas_create", "canvas_create_intent"].includes(tool.name)) {
+              data.exportHint = "Export only when the user asks to share or move this canvas to a shared workspace.";
+            }
           }
         }
         return JSON.parse(JSON.stringify(result));

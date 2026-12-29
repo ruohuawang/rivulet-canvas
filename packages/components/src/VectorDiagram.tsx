@@ -31,7 +31,7 @@ function Mesh({ points, rows, cols, shared }: { points: Point[]; rows: number; c
 }
 
 /** Responsive SVG built from validated primitives. Coordinates use the scene viewBox. */
-export function VectorDiagram({ scene, label }: { scene: VectorScene; label: string }) {
+export function VectorDiagram({ scene, label, weights }: { scene: VectorScene; label: string; weights?: unknown[] }) {
   const marker = 'rc-arrow-' + useId().replace(/[^a-zA-Z0-9_-]/g, '');
   return <svg role="img" aria-label={label} viewBox={`0 0 ${scene.width} ${scene.height}`}
     style={{ display: 'block', width: '100%', height: 'auto', overflow: 'hidden' }}>
@@ -42,13 +42,16 @@ export function VectorDiagram({ scene, label }: { scene: VectorScene; label: str
       </marker>)}</defs>
     {scene.elements.map((e, i) => {
       const stroke = color(e.stroke, e.type === 'text' ? 'none' : color('ink', '#202725'));
+      const weight = e.weightIndex === undefined ? undefined : weights?.[e.weightIndex];
+      const fraction = typeof weight === 'number' && Number.isFinite(weight) ? Math.max(0, Math.min(1, weight)) : undefined;
+      const width = fraction === undefined ? e.strokeWidth ?? 1.5 : 1.5 + 12 * fraction;
       const shared = { stroke, fill: color(e.fill, e.type === 'text' ? color('ink', '#202725') : 'none'),
-        strokeWidth: e.strokeWidth ?? 1.5, opacity: e.opacity ?? 1,
+        strokeWidth: width, opacity: (e.opacity ?? 1) * (fraction === undefined ? 1 : 0.42 + 0.58 * fraction),
         strokeDasharray: e.dash ? '6 5' : undefined,
         markerEnd: e.arrow && (e.type === 'path' || e.type === 'line') ? `url(#${marker}-${i})` : undefined };
       switch (e.type) {
         case 'path': return <path key={i} {...shared} d={e.d} strokeLinejoin="round" strokeLinecap="round" />;
-        case 'line': return <line key={i} {...shared} x1={e.x1} y1={e.y1} x2={e.x2} y2={e.y2} />;
+        case 'line': return <line key={i} {...shared} data-weight-index={e.weightIndex} x1={e.x1} y1={e.y1} x2={e.x2} y2={e.y2} />;
         case 'rect': return <rect key={i} {...shared} x={e.x} y={e.y} width={e.width} height={e.height} rx={e.radius} />;
         case 'ellipse': return <ellipse key={i} {...shared} cx={e.cx} cy={e.cy} rx={e.rx} ry={e.ry} />;
         case 'mesh': return <Mesh key={i} points={e.points ?? []} rows={e.rows ?? 1} cols={e.cols ?? 1} shared={shared} />;

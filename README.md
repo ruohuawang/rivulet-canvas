@@ -14,9 +14,11 @@ https://github.com/ruohuawang/rivulet-canvas.git#path:/packages/adapter-deepseek
 
 地址中的 `path:` 指向仓库内的 DSH 插件目录。请保留整个地址。安装需要能够访问 GitHub。
 
-直接安装插件可在 DSH 中使用画布工具和内嵌画布。需要独立工作区链接及共享后台服务时，请使用下方 Windows 完整安装流程。GitHub 插件安装路径尚未完成网络环境下的端到端验证。
+直接安装插件可在 DSH 中使用画布工具和内嵌画布。GitHub 地址已通过 DSH 桌面版插件页面完成安装验证。需要独立工作区链接及共享后台服务时，请使用下方 Windows 完整安装流程。
 
 ## 在 DSH 回答中直接使用画布
+
+1.0.5 支持用 `canvas_create_intent` 的 `intent.drawing` 描述两类图。用 `mapping` 提供两侧空间、映射、向量与注释，或用 `weighted_flow` 提供输入、角色、计算步骤、标签与示例分数。画布自动生成图形和布局，调整分数时连线和柱图同步更新。普通内联绘图成功后由 DSH 结束本轮。需要继续导出或执行其他步骤时，传入 `continueAfterCreate: true`。
 
 下面是国债收益率期限结构的实际对话截图。回答先解释如何观察短端斜率和衰减速度，交互曲线与滑块直接显示在回答下方。点击标题旁的「独立画布」可以进入工作区继续查看和编辑。
 
@@ -25,6 +27,8 @@ https://github.com/ruohuawang/rivulet-canvas.git#path:/packages/adapter-deepseek
 拖动参数滑块可以观察曲线形状的变化。截图使用模型假设值，适合探索期限结构的变化规律。
 
 从 1.0.4 开始，画布可以按顺序组合文字、数学公式和矢量示意图。图中可使用曲线、箭头、文字以及曲面网格。查看[组合图形指南](docs/COMPOSING-DIAGRAMS.md)和[权重空间映射示例](examples/conceptual-weight-function.intent.json)。
+
+1.0.5 收敛了新建画布的对话流程。成功创建内联画布后，工具结果会明确标记流程已完成，并且不会再提示导出或外部预览。校验失败时会提供具体字段诊断，供一次定向修正。
 
 ## 看看它能做什么
 
@@ -51,7 +55,7 @@ https://github.com/ruohuawang/rivulet-canvas.git#path:/packages/adapter-deepseek
 ## Windows 安装
 
 1. 准备 Node.js 20.19 或更高版本和 DeepSeek Harness。打开 PowerShell，分别运行 `node --version`、`npm --version` 和 `dsh --version`，确认命令可用。
-2. 打开 [Verify canvas 构建列表](https://github.com/ruohuawang/rivulet-canvas/actions/workflows/verify.yml)，选择最近一次成功的运行。在 Artifacts 下载 `rivulet-canvas-v1.0.4`。
+2. 打开 [Verify canvas 构建列表](https://github.com/ruohuawang/rivulet-canvas/actions/workflows/verify.yml)，选择最近一次成功的运行。在 Artifacts 下载 `rivulet-canvas-v1.0.5`。
 3. 将下载的 ZIP 全部解压到固定目录。找到 `Install-RivuletCanvas.cmd` 和 `README-安装使用.md`。请保留发行目录里的全部文件。
 4. 关闭旧的 DSH Web 窗口，双击 `Install-RivuletCanvas.cmd` 安装插件。安装完成后运行 `Open-Host-RivuletCanvas.cmd`，打开加载画布插件的 DSH Web。
 

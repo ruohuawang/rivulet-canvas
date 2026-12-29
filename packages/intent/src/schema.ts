@@ -1,4 +1,5 @@
 import { VECTOR_SCENE_SCHEMA } from '@rcp/protocol';
+import { DRAWING_SCHEMA } from './drawing';
 // The tool-facing contract. Semantic checks (references, expression types and
 // ranges) remain in the compiler. Keep object fields explicit for model providers.
 const str = { type: 'string' };
@@ -27,11 +28,12 @@ const views = list(object({ id, type: { type: 'string', enum: ['metric', 'functi
   label: str, group: id, value: str, unit: str, precision: num, expression: str, domain,
   variable: str, overlay: id, data: { type: ['string', 'array'], items: str }, x: str,
   y: { type: ['string', 'array'], items: str }, labels: list(str, 200), values: list(str, 200),
-  scene: VECTOR_SCENE_SCHEMA, text: str }, ['id', 'type']), 200);
+  scene: VECTOR_SCENE_SCHEMA, weightsFrom: id, style: { enum: ['bar', 'line'] }, text: str }, ['id', 'type']), 200);
 const contentFields = { layout, groups, nodes, edges, controls, compute, views };
 
 /** Flat V1 is canonical. The compiler also accepts an unambiguous content wrapper. */
 export const INTENT_DOCUMENT_V1_SCHEMA = object({
+  drawing: DRAWING_SCHEMA,
   version: { type: 'integer', enum: [1] }, title: { type: 'string', minLength: 1, maxLength: 512 },
   description: str, theme: { type: 'string', enum: ['mist', 'paper', 'midnight', 'blueprint'] },
   ...contentFields, content: { ...object(contentFields), description: 'Optional compatibility wrapper; prefer fields directly on the intent.' },

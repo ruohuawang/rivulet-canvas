@@ -140,9 +140,13 @@ export function InlineCanvasView({ snapshot, live, artifact, hostCapabilities, o
       setNotice('已复制选区及其依赖');
     } catch (e) { setNotice(`复制失败 · ${String(e)}`); }
   }
+  const weightedFlow = Object.values(doc.nodes).some(n => n.type === 'diagram.vector' && n.bindings.weights);
   const parts = useMemo(() => {
     const all = Object.values(doc.nodes).filter(n => !n.hidden).sort((a, b) => a.z - b.z || a.transform.y - b.transform.y);
-    if (!all.some(n => ['rich.document', 'rich.markdown', 'rich.latex', 'diagram.vector'].includes(n.type)) && all.some(n => n.type === 'control.slider') && all.some(n => n.type === 'display.line')) {
+    if (weightedFlow) {
+      // Keep the introduction, formula, diagram and chart together above their controls.
+      all.sort((a, b) => Number(a.type.startsWith('control.')) - Number(b.type.startsWith('control.')));
+    } else if (!all.some(n => ['rich.document', 'rich.markdown', 'rich.latex', 'diagram.vector'].includes(n.type)) && all.some(n => n.type === 'control.slider') && all.some(n => n.type === 'display.line')) {
       const rank = (n: RcpNode) => n.type.startsWith('control.') ? 2 : n.type === 'display.metric' ? 3 : 1;
       all.sort((a, b) => rank(a) - rank(b));
     }
@@ -163,7 +167,7 @@ export function InlineCanvasView({ snapshot, live, artifact, hostCapabilities, o
       if (scene) { if (emitted.has(scene.id)) return []; emitted.add(scene.id); return [{ node: n, scene }]; }
       return [{ node: n, scene: undefined as ScenePart | undefined }];
     });
-  }, [doc]);
+  }, [doc, weightedFlow]);
   function renderNode(node: RcpNode, depth = 0): React.ReactNode {
     if (depth > 3) return null;
     const p = resolveNodeProps(node, doc.variables);
@@ -237,7 +241,9 @@ export function InlineCanvasView({ snapshot, live, artifact, hostCapabilities, o
         aria-label={String(node.props.label ?? node.type)}
         onClick={allowSelection && !scene ? () => toggleSelect(node.id) : undefined}
         onKeyDown={e => { if (allowSelection && e.key === 'Enter' && e.target === e.currentTarget) select(scene?.nodes ?? [node.id]); }}
-        style={{ minWidth: 0, flex: node.type === 'display.metric' ? '1 1 90px' : '1 0 100%', outline: selected.includes(node.id) ? '1px solid var(--rc-border, #DCE5DF)' : undefined, outlineOffset: 4 }}>
+        style={{ minWidth: 0, flex: node.type === 'display.metric' ? '1 1 90px' :
+          node.type === 'control.slider' && weightedFlow ? '1 1 220px' : '1 0 100%',
+          outline: selected.includes(node.id) ? '1px solid var(--rc-border, #DCE5DF)' : undefined, outlineOffset: 4 }}>
         {scene ? <ScenePreview doc={doc} ids={scene.nodes} selected={selected} onSelect={allowSelection ? toggleSelect : undefined} /> : renderNode(node)}
       </section>)}
     </div>

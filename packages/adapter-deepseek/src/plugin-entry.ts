@@ -9,6 +9,7 @@ import { validateDocument, type Json, type RcpDocument, type Transaction } from 
 import { recomputeDocument } from '@rcp/runtime';
 import { getPorts } from '@rcp/components/catalog';
 import { CANVAS_TOOLS, CANVAS_TOOL_SCHEMA_VERSION, callCanvasTool, createToolContext, type ToolContext } from '@rcp/agent-tools';
+import { completeInlineCanvasWorkflow } from './tool-workflow';
 
 function workspaceUrl(base: string, id: string): string {
   const url = new URL(base);
@@ -28,9 +29,10 @@ interface CordisLike {
     register(definition: {
       name: string;
       description: string;
+      guidance?: { order: 'TOOL_READ'; text: string };
       parameters: Record<string, unknown>;
       output: { schema: Record<string, unknown>; render: (args: unknown, value: unknown) => { type: 'text'; text: string }[] };
-      execute: (args: unknown, exec: { signal?: AbortSignal; agent?: { id: string } }) => Promise<unknown>;
+      execute: (args: unknown, exec: { signal?: AbortSignal; agent?: { id: string }; concludeTurn?: () => void }) => Promise<unknown>;
     }): () => void;
   };
   effect?: (fn: () => (() => void)) => void;
@@ -86,15 +88,29 @@ export function apply(ctx: CordisLike): () => void {
     async execute() { return { probe: true }; },
   }));
   for (const tool of CANVAS_TOOLS) {
+    const creation = ['canvas_create', 'canvas_create_intent', 'canvas_import'].includes(tool.name);
     const disposer = ctx.tools.register({
       name: tool.name,
-      description: tool.description + ' For the final user-facing answer, summarize the action briefly and refer to the rendered canvas. Never paste tool arguments, raw tool results, JSON snapshots, or internal document data into the answer unless the user explicitly requests raw data. Use a short tool name/status when mentioning a call.',
-      parameters: tool.parameters,
+      ...(tool.name === 'canvas_create_intent' ? { guidance: {
+        order: 'TOOL_READ' as const,
+        text: '用户要求在对话中绘图、展示概念图或交互画布时，直接以 canvas_create_intent 为第一步。工具已包含完整绘图能力，禁止为绘图查找文件、源码、模板、插件或调用桌面操作。空间映射用 intent.drawing.kind=mapping，注意力或带权流程用 weighted_flow。只写语义、标签、说明和示例数据。工具自动完成排版和图形。仅当用户明确要求读取特定数据或操作其他应用时才调用其他工具。',
+      } } : {}),
+      description: tool.description + (creation ? ' Successful inline creation finishes the turn. Set continueAfterCreate only for explicitly requested further work.' : ''),
+      parameters: creation ? {
+        ...tool.parameters,
+        properties: { ...tool.parameters.properties as object, continueAfterCreate: { type: 'boolean' } },
+      } : tool.parameters,
       output: {
         schema: tool.outputSchema,
         render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
       },
       async execute(rawArgs, exec) {
+        const args = { ...rawArgs as Record<string, Json> };
+        if (creation && args.continueAfterCreate !== undefined && typeof args.continueAfterCreate !== 'boolean') {
+          throw new Error('continueAfterCreate must be a boolean');
+        }
+        const continueAfterCreate = creation && args.continueAfterCreate === true;
+        if (creation) delete args.continueAfterCreate;
         const sessionId = exec.agent?.id;
         if (!sessionId || !/^[A-Za-z0-9_-]{1,128}$/.test(sessionId)) throw new Error('A valid agent session is required');
         let allowed = sessions.get(sessionId);
@@ -113,7 +129,7 @@ export function apply(ctx: CordisLike): () => void {
           const response = await fetch(new URL('/v1/tools', bridgeUrl), {
             method: 'POST', signal: exec.signal,
             headers: { Authorization: `Bearer ${bridgeToken}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name: tool.name, args: rawArgs ?? {}, sessionId }),
+            body: JSON.stringify({ name: tool.name, args, sessionId }),
           });
           if (!response.ok) throw new Error(`Canvas bridge HTTP ${response.status}`);
           const result = await response.json() as { ok: boolean; data?: Record<string, unknown> };
@@ -130,6 +146,7 @@ export function apply(ctx: CordisLike): () => void {
               workspaceUrl: result.data.workspaceUrl,
               summary: String(result.data.title ?? 'Canvas'),
             };
+            result.data = completeInlineCanvasWorkflow(tool.name, result.data, exec, continueAfterCreate);
           }
           return JSON.parse(JSON.stringify(result));
         }
@@ -141,10 +158,9 @@ export function apply(ctx: CordisLike): () => void {
           });
           contexts.set(sessionId, toolCtx);
         }
-        const result = await callCanvasTool(tool.name, (rawArgs ?? {}) as Record<string, Json>, toolCtx);
+        const result = await callCanvasTool(tool.name, args, toolCtx);
         if (result.ok && result.data && typeof result.data === 'object' && 'id' in result.data && ['canvas_create', 'canvas_create_intent', 'canvas_import'].includes(tool.name)) { allowed.add(String(result.data.id)); saveGrants(sessions); }
         if (result.ok) {
-          const args = (rawArgs ?? {}) as Record<string, unknown>;
           if (tool.name === 'canvas_patch' && result.data && typeof result.data === 'object' && (result.data as Record<string, unknown>).status === 'committed' && typeof args.id === 'string') persistDocument(engine!, args.id);
           if (['canvas_create', 'canvas_create_intent', 'canvas_import'].includes(tool.name) && result.data && typeof result.data === 'object' && 'id' in result.data) persistDocument(engine!, String((result.data as Record<string, unknown>).id));
         }
@@ -152,12 +168,17 @@ export function apply(ctx: CordisLike): () => void {
           const data = result.data as Record<string, unknown>;
           if (typeof data.id === 'string') {
             data.storageMode = 'offline';
-            data.exportHint = 'Use canvas_export to export this document before importing it into a shared workspace.';
             data.artifact = {
               kind: 'rivulet.canvas', protocolVersion: '0.1.0', documentId: data.id,
               revision: data.revision ?? 0, title: data.title ?? 'Canvas',
               presentation: data.presentation ?? 'workspace', summary: String(data.title ?? 'Canvas'),
             };
+            if (data.presentation === 'inline') {
+              delete data.exportHint;
+              result.data = completeInlineCanvasWorkflow(tool.name, data, exec, continueAfterCreate) as typeof result.data;
+            } else if (['canvas_create', 'canvas_create_intent'].includes(tool.name)) {
+              data.exportHint = 'Export only when the user asks to share or move this canvas to a shared workspace.';
+            }
           }
         }
         // DSH requires lossless JSON values, including on validation errors.

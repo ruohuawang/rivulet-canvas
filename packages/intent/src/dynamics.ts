@@ -411,14 +411,25 @@ export function lowerDynamics(spec: DynamicSpec): DynamicResult {
         fail('INVALID_VECTOR_SCENE', `${base}/scene${err?.instancePath ?? ''}`, err?.message ?? 'Invalid vector scene');
       }
       const scale = Math.min(1, 900 / view.scene.width, 1200 / view.scene.height);
+      const vectorBindings: Record<string, string> = {};
+      if (view.weightsFrom !== undefined) {
+        const chart = views.find(v => v.id === view.weightsFrom);
+        if (!chart || chart.type !== 'category_chart' || !Array.isArray(chart.values)) {
+          fail('INVALID_VIEW', base + '/weightsFrom', 'Expected a category_chart ID');
+        }
+        if (view.scene.elements.some(e => e.weightIndex !== undefined && e.weightIndex >= chart.values.length)) {
+          fail('INVALID_VIEW', base + '/scene/elements', 'Line weight index exceeds the category count');
+        }
+        vectorBindings.weights = chart.id + '__values';
+      }
       const node: DynamicNodeSpec = {
         id, type: 'diagram.vector', kind: 'view', label,
-        props: { label, scene: view.scene as unknown as Json }, bindings: {},
+        props: { label, scene: view.scene as unknown as Json }, bindings: vectorBindings,
         measure: { kind: 'view', variant: 'vector_diagram', label },
         size: { width: Math.max(100, Math.round(view.scene.width * scale)), height: Math.max(60, Math.round(view.scene.height * scale)) },
       };
       if (view.group !== undefined) node.group = view.group;
-      nodes.push(node); bindings[id] = {};
+      nodes.push(node); bindings[id] = vectorBindings;
     } else if (view.type === 'text_block' || view.type === 'math_block') {
       if (typeof view.text !== 'string' || !view.text.trim() || view.text.length > 12000)
         fail('INVALID_VIEW', `${base}/text`, 'Text and math blocks require 1–12000 characters');
@@ -504,8 +515,9 @@ export function lowerDynamics(spec: DynamicSpec): DynamicResult {
         inputs: { expression: '[' + view.values.map(v => `(${v})`).join(',') + ']' }, outputs: [seriesVar],
       };
       const viewBindings = { data: seriesVar };
+      const chartType = view.style === 'bar' ? 'display.bar' : 'display.line';
       const node: DynamicNodeSpec = {
-        id, type: 'display.line', kind: 'view', label,
+        id, type: chartType, kind: 'view', label,
         props: { label, x: 'x', y: 'y', categoryLabels: view.labels }, bindings: viewBindings,
         measure: { kind: 'view', variant: 'line_chart', label },
       };

@@ -250,7 +250,7 @@ export const CANVAS_TOOLS: CanvasTool[] = [
   },
   {
     name: 'canvas_create_intent',
-    description: 'Create an interactive canvas from the user request in one call. Submit a version 1 intent with flat layout and nodes/edges or controls/compute/views. Views can combine text_block, math_block, vector_diagram, category_chart, function_plot, line_chart and metric. A vector_diagram scene contains width, height and typed path, line, rect, ellipse or text elements. Use inline presentation for conversation display. Layout, validation and rendering are handled by the tool.',
+    description: 'Create the complete canvas directly in ONE call. For a plane-to-surface diagram use intent {version:1,title,drawing:{kind:"mapping",intro,formula,left,right,arrow,sourcePoint,targetPoint,sourceVectors,targetVectors,curvature,notes:[{label,text}]}}. For attention or a weighted flow use {version:1,title,drawing:{kind:"weighted_flow",intro,input,output,roles:[{label,text}],steps:[{label,text}],labels,scores,dimension,weightLabel,notice}}. The tool draws, lays out, computes softmax and binds arrows automatically. Use the user’s language and label illustrative scores. For other diagrams use nodes/edges or controls/compute/views. Use inline for chat. No shell, files, desktop inspection, screenshots, test canvases or exports. On validation failure correct the indicated field once.',
     parameters: {
       type: 'object', additionalProperties: false, required: ['intent'],
       properties: {
@@ -271,8 +271,10 @@ export const CANVAS_TOOLS: CanvasTool[] = [
           const editable = normalized as import('@rcp/intent').IntentDocumentV1;
           if (typeof args.title === 'string') editable.title = args.title;
           const labels = (args.labels ?? {}) as Record<string, string>;
-          const items = [editable.groups, editable.nodes, editable.controls, editable.compute, editable.views]
-            .flatMap(list => Array.isArray(list) ? list : []);
+          const items = [
+            ...(editable.groups ?? []), ...(editable.nodes ?? []), ...(editable.controls ?? []),
+            ...(editable.compute ?? []), ...(editable.views ?? []),
+          ];
           for (const [id, label] of Object.entries(labels)) {
             const item = items.find(x => x && x.id === id);
             if (!item) throw new CanvasToolError('UNKNOWN_LABEL_ID', 'Unknown label id: ' + id + '. Available IDs: ' + items.map(x => x?.id).filter(Boolean).join(', '), false);
@@ -318,6 +320,14 @@ export async function callCanvasTool(name: string, args: Record<string, Json>, c
   const tool = getCanvasTool(name);
   if (!tool) return { ok: false, error: { code: 'UNKNOWN_TOOL', message: `Unknown canvas tool "${name}"`, retryable: false } };
   const validator = validators.get(name)!;
+  if (name === 'canvas_create_intent' && args.intent && typeof args.intent === 'object' && !Array.isArray(args.intent)
+      && args.intent.drawing !== undefined && args.intent.presentation !== undefined) {
+    const { presentation, ...intent } = args.intent;
+    if (args.presentation !== undefined && args.presentation !== presentation) {
+      return { ok: false, error: { code: 'INVALID_ARGS', message: 'Conflicting presentation values', retryable: false } };
+    }
+    args = { ...args, intent, presentation };
+  }
   const objectIntent = name === 'canvas_create_intent' && typeof args.intent === 'object' && args.intent !== null;
   if (!validator(args)) {
     const detail = validator.errors?.filter(e => e.keyword !== 'oneOf' && e.keyword !== 'not' &&

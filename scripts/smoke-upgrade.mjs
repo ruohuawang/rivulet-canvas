@@ -40,7 +40,7 @@ try {
   if (result.reused || updated.launchId === launchId) throw new Error('Legacy service was reused');
   const token = readFileSync(path.join(dir, 'bridge-store', 'token'), 'utf8').trim();
   const health = await (await fetch(updated.bridgeUrl + '/v1/health', { headers: { Authorization: 'Bearer ' + token } })).json();
-  if (health.toolSchemaVersion !== 'canvas-intent-v3') throw new Error('New schema not advertised');
+  if (health.toolSchemaVersion !== 'canvas-intent-v4') throw new Error('New schema not advertised');
   run(['stop']);
   console.info('Owned legacy service upgraded to current tool schema');
 } finally {

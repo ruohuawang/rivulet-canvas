@@ -38,7 +38,7 @@ export function InlinePlot({ type, props }: { type: string; props: Record<string
   const [ymin, ymax] = domain('yDomain', ys, bar);
   const height = Math.max(220, Math.min(340, width * 0.46));
   const left = 44, right = width - 16, top = 14, bottom = height - 36;
-  const x = (v: number) => left + (v - xmin) / (xmax - xmin) * (right - left);
+  const x = (v: number) => left + (bar ? (v + 0.5) / categories.length : (v - xmin) / (xmax - xmin)) * (right - left);
   const y = (v: number) => bottom - (v - ymin) / (ymax - ymin) * (bottom - top);
   const fmt = (v: number) => Number(v.toPrecision(3)).toString();
   const groups = new Map<string, { x: number; y: number }[]>();
@@ -64,7 +64,7 @@ export function InlinePlot({ type, props }: { type: string; props: Record<string
       {[...groups.entries()].map(([key, points], index) => <g key={key} fill={colors[index % colors.length]} stroke={colors[index % colors.length]}>
         {bar ? points.map((p, i) => {
           const width = Math.min(36, (right - left) / Math.max(1, categories.length) * 0.65);
-          const px = left + (p.x + 0.5) / categories.length * (right - left);
+          const px = x(p.x);
           return <rect key={i} x={px - width / 2} y={Math.min(y(0), y(p.y))} width={width} height={Math.abs(y(0) - y(p.y))} rx="2" />;
         }) : type === 'display.scatter' ? points.map((p, i) => <circle key={i} cx={x(p.x)} cy={y(p.y)} r="3" />)
           : <polyline points={points.map(p => `${x(p.x)},${y(p.y)}`).join(' ')} fill="none" strokeWidth="2.8" strokeLinejoin="round" strokeLinecap="round" />}

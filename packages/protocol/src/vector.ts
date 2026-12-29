@@ -18,7 +18,8 @@ export const VECTOR_SCENE_SCHEMA = {
     height: { type: 'number', minimum: 40, maximum: 4000 },
     elements: { type: 'array', maxItems: 400, items: { oneOf: [
       shape('path', { d: { type: 'string', minLength: 2, maxLength: 8192, pattern: '^[Mm][MmLlHhVvCcSsQqTtAaZz0-9+.,\\s-]+$' } }, ['d']),
-      shape('line', { x1: coordinate, y1: coordinate, x2: coordinate, y2: coordinate }, ['x1', 'y1', 'x2', 'y2']),
+      shape('line', { x1: coordinate, y1: coordinate, x2: coordinate, y2: coordinate,
+        weightIndex: { type: 'integer', minimum: 0, maximum: 199 } }, ['x1', 'y1', 'x2', 'y2']),
       shape('rect', { x: coordinate, y: coordinate, width: { type: 'number', minimum: 0, maximum: 10000 }, height: { type: 'number', minimum: 0, maximum: 10000 }, radius: { type: 'number', minimum: 0, maximum: 1000 } }, ['x', 'y', 'width', 'height']),
       shape('ellipse', { cx: coordinate, cy: coordinate, rx: { type: 'number', minimum: 0, maximum: 10000 }, ry: { type: 'number', minimum: 0, maximum: 10000 } }, ['cx', 'cy', 'rx', 'ry']),
       shape('mesh', { points: { type: 'array', items: point, minItems: 9, maxItems: 9 },
@@ -36,5 +37,6 @@ export type VectorElement = {
   text?: string; fontSize?: number; anchor?: 'start' | 'middle' | 'end';
   fill?: string; stroke?: string; strokeWidth?: number; opacity?: number; dash?: boolean; arrow?: boolean;
   points?: number[][]; rows?: number; cols?: number;
+  weightIndex?: number;
 };
 export interface VectorScene { width: number; height: number; elements: VectorElement[] }
