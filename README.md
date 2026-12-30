@@ -4,7 +4,7 @@
 
 Rivulet Canvas 是一个本地运行的交互画布。你可以在 DeepSeek Harness 的对话中生成图表、流程图和参数实验，拖动控件观察结果，也可以打开独立画布继续查看和编辑。
 
-**1.0.6 更新：** DSH 对话中的内嵌画布现在可保存开关、下拉选择和二维摇杆的值；保存入口会按变量类型校验输入，并继续用文档修订号检测冲突。数字滑块的现有流程保持可用。
+**1.0.7 更新：** 创建画布后默认继续正常回答。内嵌控件提交会检查范围、步长、枚举和计算变量权限，并使用会话与文档绑定的访问凭据。画布继续显示在回合末尾，避免随 DSH 工作详情折叠。详见 [DSH 集成说明](docs/DSH-1.0.7.md)。
 
 ## 快速安装 · DSH 插件页面
 
@@ -22,7 +22,7 @@ https://github.com/ruohuawang/rivulet-canvas.git#path:/packages/adapter-deepseek
 
 ## 在 DSH 回答中直接使用画布
 
-1.0.5 支持用 `canvas_create_intent` 的 `intent.drawing` 描述两类图。用 `mapping` 提供两侧空间、映射、向量与注释，或用 `weighted_flow` 提供输入、角色、计算步骤、标签与示例分数。画布自动生成图形和布局，调整分数时连线和柱图同步更新。普通内联绘图成功后由 DSH 结束本轮。需要继续导出或执行其他步骤时，传入 `continueAfterCreate: true`。
+1.0.5 支持用 `canvas_create_intent` 的 `intent.drawing` 描述两类图。用 `mapping` 提供两侧空间、映射、向量与注释，或用 `weighted_flow` 提供输入、角色、计算步骤、标签与示例分数。画布自动生成图形和布局，调整分数时连线和柱图同步更新。内联绘图成功后默认继续正常回答。需要明确结束回合时传入 `finishTurn: true`。需要其他后续工作时可传入 `continueAfterCreate: true`，两者不能同时为真。
 
 下面是国债收益率期限结构的实际对话截图。回答先解释如何观察短端斜率和衰减速度，交互曲线与滑块直接显示在回答下方。点击标题旁的「独立画布」可以进入工作区继续查看和编辑。
 
@@ -59,7 +59,7 @@ https://github.com/ruohuawang/rivulet-canvas.git#path:/packages/adapter-deepseek
 ## Windows 安装
 
 1. 准备 Node.js 20.19 或更高版本和 DeepSeek Harness。打开 PowerShell，分别运行 `node --version`、`npm --version` 和 `dsh --version`，确认命令可用。
-2. 打开 [Verify canvas 构建列表](https://github.com/ruohuawang/rivulet-canvas/actions/workflows/verify.yml)，选择最近一次成功的运行。在 Artifacts 下载 `rivulet-canvas-v1.0.6`。
+2. 打开 [Verify canvas 构建列表](https://github.com/ruohuawang/rivulet-canvas/actions/workflows/verify.yml)，选择最近一次成功的运行。在 Artifacts 下载 `rivulet-canvas-v1.0.7`。
 3. 将下载的 ZIP 全部解压到固定目录。找到 `Install-RivuletCanvas.cmd` 和 `README-安装使用.md`。请保留发行目录里的全部文件。
 4. 关闭旧的 DSH Web 窗口，双击 `Install-RivuletCanvas.cmd` 安装插件。安装完成后运行 `Open-Host-RivuletCanvas.cmd`，打开加载画布插件的 DSH Web。
 

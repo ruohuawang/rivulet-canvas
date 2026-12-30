@@ -1,7 +1,7 @@
 var __defProp = Object.defineProperty;
 var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
-import { randomUUID } from "node:crypto";
+import { randomUUID, timingSafeEqual, createHmac, randomBytes } from "node:crypto";
 import { readFileSync, mkdirSync, writeFileSync, renameSync, unlinkSync, readdirSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -23166,20 +23166,87 @@ async function callCanvasTool(name2, args, ctx) {
   }
 }
 const CANVAS_TOOL_SCHEMA_VERSION = "canvas-intent-v4";
+function inRange(value, min, max, step) {
+  if (min !== void 0 && value < min || max !== void 0 && value > max) return false;
+  if (step !== void 0) {
+    if (!Number.isFinite(step) || step <= 0) return false;
+    const n = (value - (min ?? 0)) / step;
+    if (Math.abs(n - Math.round(n)) > 1e-7 * Math.max(1, Math.abs(n))) return false;
+  }
+  return true;
+}
 function isInlineControlValue(variable, value) {
   if (!variable) return false;
   switch (variable.type) {
     case "number":
-      return typeof value === "number" && Number.isFinite(value);
+      return typeof value === "number" && Number.isFinite(value) && inRange(value, variable.min, variable.max, variable.step);
     case "boolean":
       return typeof value === "boolean";
     case "string":
       return typeof value === "string" && value.length <= 1024;
     case "vector2":
-      return Array.isArray(value) && value.length === 2 && value.every((item) => typeof item === "number" && Number.isFinite(item));
+      return Array.isArray(value) && value.length === 2 && value.every((item) => typeof item === "number" && Number.isFinite(item) && inRange(item, variable.min, variable.max));
     default:
       return false;
   }
+}
+function isWritableInlineValue(doc, id2, value) {
+  var _a2, _b2;
+  if (!Object.hasOwn(doc.variables, id2) || !isInlineControlValue(doc.variables[id2], value)) return false;
+  if (Object.values(doc.computations).some((c) => c.outputs.includes(id2))) return false;
+  const controls2 = Object.values(doc.nodes).filter((n) => {
+    const binding = n.type === "control.switch" ? n.bindings.checked : n.bindings.value;
+    return n.type.startsWith("control.") && binding === id2;
+  });
+  if (!controls2.length || controls2.some((n) => n.locked || n.hidden)) return false;
+  for (const node of controls2) {
+    if (node.type === "control.select") {
+      if (typeof value !== "string") return false;
+      const optionsRef = node.bindings.options;
+      const options = optionsRef ? (_a2 = doc.variables[optionsRef]) == null ? void 0 : _a2.value : node.props.options;
+      if (!Array.isArray(options) || !options.includes(value)) return false;
+    } else if (node.type === "control.slider" || node.type === "control.knob") {
+      if (typeof value !== "number") return false;
+      const p = { ...node.props };
+      for (const key of ["min", "max", "step"]) {
+        const ref2 = node.bindings[key];
+        if (ref2) p[key] = ((_b2 = doc.variables[ref2]) == null ? void 0 : _b2.value) ?? null;
+      }
+      if (!inRange(
+        value,
+        typeof p.min === "number" ? p.min : void 0,
+        typeof p.max === "number" ? p.max : void 0,
+        typeof p.step === "number" ? p.step : void 0
+      )) return false;
+    } else if (node.type === "control.joystick2d" || node.type === "control.point") {
+      if (!Array.isArray(value) || value.some((v) => typeof v !== "number" || !inRange(v, -1, 1))) return false;
+      if (node.type === "control.joystick2d" && Math.hypot(Number(value[0]), Number(value[1])) > 1.0001) return false;
+    } else if (node.type === "control.switch") {
+      if (typeof value !== "boolean") return false;
+    } else return false;
+  }
+  return true;
+}
+function secret() {
+  const dir = process.env.RCP_STORE_DIR || path.join(os.homedir(), ".dsh", "rivulet-canvas");
+  mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, ".canvas-capability-key");
+  try {
+    writeFileSync(file, randomBytes(32), { flag: "wx", mode: 384 });
+  } catch (e) {
+    if (e.code !== "EEXIST") throw e;
+  }
+  const key = readFileSync(file);
+  if (key.length !== 32) throw new Error("Invalid canvas capability key");
+  return key;
+}
+function canvasCapability(session, id2) {
+  return createHmac("sha256", secret()).update(JSON.stringify([session, id2])).digest("base64url");
+}
+function validCanvasCapability(session, id2, supplied) {
+  if (!supplied || !/^[A-Za-z0-9_-]{43}$/.test(supplied)) return false;
+  const expected = Buffer.from(canvasCapability(session, id2));
+  return timingSafeEqual(expected, Buffer.from(supplied));
 }
 function registerCanvasRoute(connection, engine, bridgeUrl, bridgeToken, sessions2, contexts) {
   const json = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -23203,21 +23270,10 @@ function registerCanvasRoute(connection, engine, bridgeUrl, bridgeToken, session
       if (text2.length > 65536) return json({ error: "Request too large" }, 413);
       const input = JSON.parse(text2);
       const { action, id: id2, session } = input;
-      if (!id2 || !/^[A-Za-z0-9_-]{1,128}$/.test(id2) || !session || !/^[A-Za-z0-9_-]{1,128}$/.test(session) || !["read", "values", "accept", "reject", "undo", "select", "share"].includes(action ?? "")) return json({ error: "Invalid request" }, 400);
+      if (!id2 || !/^[A-Za-z0-9_-]{1,128}$/.test(id2) || !session || !/^[A-Za-z0-9_-]{1,128}$/.test(session) || !["read", "values", "accept", "reject", "undo", "select"].includes(action ?? "")) return json({ error: "Invalid request" }, 400);
       const base = `/v1/documents/${encodeURIComponent(id2)}`;
-      if (action === "share") {
-        if (bridgeUrl) await bridge(base);
-        else await engine.read(id2);
-        let allowed = sessions2.get(session);
-        if (!allowed) {
-          allowed = /* @__PURE__ */ new Set();
-          sessions2.set(session, allowed);
-        }
-        allowed.add(id2);
-        saveGrants(sessions2);
-        return json({ shared: true });
-      }
-      if (!((_a2 = sessions2.get(session)) == null ? void 0 : _a2.has(id2))) return json({ error: "Document not shared with session" }, 403);
+      if (!((_a2 = sessions2.get(session)) == null ? void 0 : _a2.has(id2)) || !validCanvasCapability(session, id2, request.headers.get("x-rivulet-capability")))
+        return json({ error: "Canvas access denied" }, 403);
       if (action === "read") {
         const doc = bridgeUrl ? await bridge(base) : await engine.read(id2);
         return json({ document: redactDocumentCredentials(doc) });
@@ -23229,7 +23285,7 @@ function registerCanvasRoute(connection, engine, bridgeUrl, bridgeToken, session
         if (!entries2.length || entries2.length > 100) throw new Error("Invalid values");
         const validated = [];
         for (const [key, value] of entries2) {
-          if (!/^[A-Za-z0-9_-]+$/.test(key) || !Object.hasOwn(doc.variables, key) || !isInlineControlValue(doc.variables[key], value)) throw new Error("Invalid variable");
+          if (!/^[A-Za-z0-9_-]+$/.test(key) || !Object.hasOwn(doc.variables, key) || !isWritableInlineValue(doc, key, value)) throw new Error("Invalid variable");
           validated.push([key, value]);
         }
         const tx = {
@@ -23279,7 +23335,7 @@ function registerCanvasRoute(connection, engine, bridgeUrl, bridgeToken, session
     }
   } });
 }
-const version = "1.0.6";
+const version = "1.0.7";
 const release = {
   version
 };
@@ -24938,22 +24994,33 @@ function computePreviewSelectionClosure(baseDoc, preview, selectedKeys) {
   return { keys, implied: [...implied].sort() };
 }
 const INLINE_CREATION_TOOLS = /* @__PURE__ */ new Set(["canvas_create", "canvas_create_intent", "canvas_import"]);
-function completeInlineCanvasWorkflow(toolName, data, exec, continueAfterCreate = false) {
+function validateTurnOptions(args) {
+  for (const key of ["continueAfterCreate", "finishTurn"]) {
+    if (args[key] !== void 0 && typeof args[key] !== "boolean") throw new Error(key + " must be a boolean");
+  }
+  if (args.continueAfterCreate === true && args.finishTurn === true) {
+    throw new Error("continueAfterCreate and finishTurn cannot both be true");
+  }
+}
+function completeInlineCanvasWorkflow(toolName, data, exec, continueAfterCreate = false, finishTurn = false) {
   var _a2;
-  if (!INLINE_CREATION_TOOLS.has(toolName) || data.presentation !== "inline") return data;
+  validateTurnOptions({ continueAfterCreate, finishTurn });
+  if (!INLINE_CREATION_TOOLS.has(toolName) || data.presentation !== "inline" || typeof data.id !== "string" || data.status !== void 0 && !["created", "committed", "ready", "success", "ok"].includes(String(data.status))) return data;
   const inlineData = { ...data };
   delete inlineData.exportHint;
-  if (continueAfterCreate || data.status === "pending" || data.status === "preview") return inlineData;
-  (_a2 = exec == null ? void 0 : exec.concludeTurn) == null ? void 0 : _a2.call(exec);
-  return {
-    ...inlineData,
-    workflow: {
-      complete: true,
-      nextAction: "finish_and_respond",
-      inlineReady: true,
-      followUpRequired: false
-    }
-  };
+  if (finishTurn) (_a2 = exec == null ? void 0 : exec.concludeTurn) == null ? void 0 : _a2.call(exec);
+  return { ...inlineData, workflow: {
+    complete: true,
+    inlineReady: true,
+    followUpRequired: continueAfterCreate,
+    nextAction: finishTurn ? "finish_and_respond" : continueAfterCreate ? "continue_requested_work" : "continue_normal_response"
+  } };
+}
+function attachCapability(data, session, allowed, requestedId) {
+  const id2 = typeof requestedId === "string" ? requestedId : data.id;
+  if (typeof id2 !== "string" || !allowed.has(id2)) return;
+  const artifact = data.artifact && typeof data.artifact === "object" ? data.artifact : {};
+  data.artifact = { ...artifact, documentId: id2, accessKey: canvasCapability(session, id2) };
 }
 function workspaceUrl(base, id2) {
   const url = new URL(base);
@@ -25022,10 +25089,10 @@ function apply(ctx) {
         order: "TOOL_READ",
         text: "用户要求在对话中绘图、展示概念图或交互画布时，直接以 canvas_create_intent 为第一步。工具已包含完整绘图能力，禁止为绘图查找文件、源码、模板、插件或调用桌面操作。空间映射用 intent.drawing.kind=mapping，注意力或带权流程用 weighted_flow。只写语义、标签、说明和示例数据。工具自动完成排版和图形。仅当用户明确要求读取特定数据或操作其他应用时才调用其他工具。"
       } } : {},
-      description: tool.description + (creation ? " Successful inline creation finishes the turn. Set continueAfterCreate only for explicitly requested further work." : ""),
+      description: tool.description + (creation ? " Successful inline creation is ready for a normal response. Set finishTurn only to explicitly end the turn. continueAfterCreate remains available for requested follow-up work." : ""),
       parameters: creation ? {
         ...tool.parameters,
-        properties: { ...tool.parameters.properties, continueAfterCreate: { type: "boolean" } }
+        properties: { ...tool.parameters.properties, continueAfterCreate: { type: "boolean" }, finishTurn: { type: "boolean" } }
       } : tool.parameters,
       output: {
         schema: tool.outputSchema,
@@ -25034,11 +25101,13 @@ function apply(ctx) {
       async execute(rawArgs, exec) {
         var _a3, _b2;
         const args = { ...rawArgs };
-        if (creation && args.continueAfterCreate !== void 0 && typeof args.continueAfterCreate !== "boolean") {
-          throw new Error("continueAfterCreate must be a boolean");
-        }
+        if (creation) validateTurnOptions(args);
         const continueAfterCreate = creation && args.continueAfterCreate === true;
-        if (creation) delete args.continueAfterCreate;
+        const finishTurn = creation && args.finishTurn === true;
+        if (creation) {
+          delete args.continueAfterCreate;
+          delete args.finishTurn;
+        }
         const sessionId = (_a3 = exec.agent) == null ? void 0 : _a3.id;
         if (!sessionId || !/^[A-Za-z0-9_-]{1,128}$/.test(sessionId)) throw new Error("A valid agent session is required");
         let allowed = sessions.get(sessionId);
@@ -25084,8 +25153,9 @@ function apply(ctx) {
               workspaceUrl: result2.data.workspaceUrl,
               summary: String(result2.data.title ?? "Canvas")
             };
-            result2.data = completeInlineCanvasWorkflow(tool.name, result2.data, exec, continueAfterCreate);
+            result2.data = completeInlineCanvasWorkflow(tool.name, result2.data, exec, continueAfterCreate, finishTurn);
           }
+          if (result2.ok && result2.data) attachCapability(result2.data, sessionId, allowed, requestedId);
           return JSON.parse(JSON.stringify(result2));
         }
         let toolCtx = contexts.get(sessionId);
@@ -25120,11 +25190,15 @@ function apply(ctx) {
             };
             if (data.presentation === "inline") {
               delete data.exportHint;
-              result.data = completeInlineCanvasWorkflow(tool.name, data, exec, continueAfterCreate);
+              result.data = completeInlineCanvasWorkflow(tool.name, data, exec, continueAfterCreate, finishTurn);
             } else if (["canvas_create", "canvas_create_intent"].includes(tool.name)) {
               data.exportHint = "Export only when the user asks to share or move this canvas to a shared workspace.";
             }
+            attachCapability(result.data, sessionId, allowed, requestedId);
           }
+        }
+        if (result.ok && result.data && typeof result.data === "object" && typeof requestedId === "string") {
+          attachCapability(result.data, sessionId, allowed, requestedId);
         }
         return JSON.parse(JSON.stringify(result));
       }

@@ -3,11 +3,11 @@ import { InlineCanvasView } from '../../../apps/standalone/src/InlineCanvasView'
 import { CanvasAction, CanvasActionStyles } from '../../../apps/standalone/src/CanvasActions';
 import { readCanvasShareLink } from '@rcp/clipboard';
 import type { RcpDocument } from '@rcp/protocol';
-import { isInlineControlValue, sameInlineControlValue } from './inline-values';
+import { isWritableInlineValue, sameInlineControlValue } from './inline-values';
 
-async function request(action: string, id: string, extra: Record<string, unknown> = {}, signal?: AbortSignal) {
+async function request(action: string, id: string, extra: Record<string, unknown> = {}, signal?: AbortSignal, accessKey?: string) {
   const response = await fetch('/api/rivulet-canvas', { method: 'POST', signal,
-    headers: { 'Content-Type': 'application/json', 'X-Rivulet-Canvas': '1' },
+    headers: { 'Content-Type': 'application/json', 'X-Rivulet-Canvas': '1', 'X-Rivulet-Capability': accessKey ?? '' },
     body: JSON.stringify({ action, id, ...extra }) });
   if (!response.ok) throw new Error('Canvas request failed');
   return response.json();
@@ -27,7 +27,7 @@ function safeWorkspaceUrl(data: any, id: string): string | undefined {
   } catch { /* Offline documents have no shared workspace URL. */ }
   return undefined;
 }
-type CanvasReference = { id: string; sessionId: string; workspaceUrl?: string };
+type CanvasReference = { id: string; sessionId: string; workspaceUrl?: string; accessKey?: string };
 /** Read only the tool results belonging to this turn, including nested calls. */
 export function canvasReferences(nodes: any[], sessionId: string): CanvasReference[] {
   const found = new Map<string, CanvasReference>();
@@ -38,7 +38,7 @@ export function canvasReferences(nodes: any[], sessionId: string): CanvasReferen
       const data = result?.data ?? result;
       const id = data?.artifact?.documentId;
       if (typeof id === 'string' && data.artifact.presentation === 'inline') {
-        found.set(id, { id, sessionId, workspaceUrl: safeWorkspaceUrl(data, id) });
+        found.set(id, { id, sessionId, workspaceUrl: safeWorkspaceUrl(data, id), ...(typeof data.artifact.accessKey === 'string' ? { accessKey: data.artifact.accessKey } : {}) });
       }
     }
     for (const child of block.subCalls ?? []) visit(child);
@@ -61,7 +61,7 @@ function CounterProbe() {
   useEffect(() => () => { console.info('[rivulet-canvas] counter unmounted'); }, []);
   return <button onClick={() => setCount(n => n + 1)}>Canvas host probe {count}</button>;
 }
-function CanvasCard({ id, sessionId, workspaceUrl }: { id: string; sessionId: string; workspaceUrl?: string }) {
+function CanvasCard({ id, sessionId, workspaceUrl, accessKey }: CanvasReference) {
   const [doc, setDoc] = useState<RcpDocument>();
   const [error, setError] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
@@ -73,7 +73,7 @@ function CanvasCard({ id, sessionId, workspaceUrl }: { id: string; sessionId: st
   const queue = React.useRef<Promise<boolean>>(Promise.resolve(true));
   const busy = React.useRef(false);
   const active = React.useRef(true);
-  const call = (action: string, extra: Record<string, unknown> = {}, signal?: AbortSignal) => request(action, id, { ...extra, session: sessionId }, signal);
+  const call = (action: string, extra: Record<string, unknown> = {}, signal?: AbortSignal) => request(action, id, { ...extra, session: sessionId }, signal, accessKey);
   async function refresh(signal?: AbortSignal) {
     const epoch = generation.current;
     const started = performance.now();
@@ -87,6 +87,7 @@ function CanvasCard({ id, sessionId, workspaceUrl }: { id: string; sessionId: st
     }
   }
   useEffect(() => {
+    if (!accessKey) return;
     active.current = true;
     mountedAt.current = performance.now();
     firstPaintRecorded.current = false;
@@ -97,7 +98,7 @@ function CanvasCard({ id, sessionId, workspaceUrl }: { id: string; sessionId: st
     return () => {
       active.current = false; generation.current++; abort.abort(); clearInterval(timer);
     };
-  }, [id, sessionId]);
+  }, [id, sessionId, accessKey]);
   React.useEffect(() => {
     if (!doc || firstPaintRecorded.current) return;
     const frame = requestAnimationFrame(() => {
@@ -117,7 +118,7 @@ function CanvasCard({ id, sessionId, workspaceUrl }: { id: string; sessionId: st
     const task = queue.current.then(async () => {
       const base = current.current;
       if (!base || !active.current || epoch !== generation.current) return false;
-      if (!isInlineControlValue(base.variables[variableId], desired)) return false;
+      if (!isWritableInlineValue(base, variableId, desired)) return false;
       if (sameInlineControlValue(base.variables[variableId].value, desired)) return true;
       busy.current = true;
       try {
@@ -136,12 +137,13 @@ function CanvasCard({ id, sessionId, workspaceUrl }: { id: string; sessionId: st
     const task = queue.current.then(async () => {
       if (!active.current || epoch !== generation.current) return false;
       busy.current = true;
-      try { await call('undo'); if (!active.current || epoch !== generation.current) return false; await refresh(); if (epoch !== generation.current) return false; setError(''); return true; }
+      try { const result = await call('undo'); if (result.status !== 'committed') throw new Error('Undo was not committed'); if (!active.current || epoch !== generation.current) return false; await refresh(); if (epoch !== generation.current) return false; setError(''); return true; }
       catch (e) { if (active.current && epoch === generation.current) setError(String(e)); return false; }
       finally { if (epoch === generation.current) busy.current = false; }
     });
     queue.current = task;
   }
+  if (!accessKey) return <p>此历史画布缺少访问凭据，请使用独立画布链接或重新创建。</p>;
   if (!doc) return <p>{error || 'Loading canvas…'}</p>;
   return <div style={{ minWidth: 0, width: '100%' }}>
     <InlineCanvasView snapshot={doc} artifact={{ documentId: doc.id, revision: doc.revision, presentation: 'inline', selection: selected }}
@@ -167,15 +169,15 @@ function ToolView({ phase, block, sessionId }: any) {
     {workspaceUrl ? <CanvasAction icon="external" href={workspaceUrl}>独立画布</CanvasAction> : <span>Rivulet Canvas · {data.artifact.title ?? id}</span>}
     <span>已添加到对话</span>
   </div>;
-  if (data?.status === 'pending' && data.previewId) return <GhostView id={data.id ?? JSON.parse(block.call?.argsRaw ?? '{}').id} previewId={data.previewId} sessionId={String(sessionId)} />;
+  if (data?.status === 'pending' && data.previewId) return <GhostView id={data.id ?? JSON.parse(block.call?.argsRaw ?? '{}').id} previewId={data.previewId} sessionId={String(sessionId)} accessKey={data.artifact?.accessKey} />;
   return <details><summary>调用了 {block?.call?.name ?? 'Rivulet Canvas'}</summary>
     <pre style={{ whiteSpace: 'pre-wrap', overflow: 'auto', maxHeight: 320 }}>{JSON.stringify(result ?? block.content, null, 2)}</pre>
   </details>;
 }
-function GhostView({ id, previewId, sessionId }: { id: string; previewId: string; sessionId: string }) {
+function GhostView({ id, previewId, sessionId, accessKey }: { id: string; previewId: string; sessionId: string; accessKey?: string }) {
   const [status, setStatus] = useState('待审核');
   async function decide(action: string) {
-    try { const result = await request(action, id, { previewId, session: sessionId }); setStatus(result.status ?? (result.rejected ? '已拒绝' : '已处理')); }
+    try { const result = await request(action, id, { previewId, session: sessionId }, undefined, accessKey); setStatus(result.status ?? (result.rejected ? '已拒绝' : '已处理')); }
     catch (e) { setStatus(String(e)); }
   }
   return <div className="rc-action-row"><CanvasActionStyles />Ghost Edit · {status} <CanvasAction icon="check" onClick={() => void decide('accept')}>接受</CanvasAction> <CanvasAction icon="close" onClick={() => void decide('reject')}>拒绝</CanvasAction></div>;

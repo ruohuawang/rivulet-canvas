@@ -9,7 +9,15 @@ import { validateDocument, type Json, type RcpDocument, type Transaction } from 
 import { recomputeDocument } from '@rcp/runtime';
 import { getPorts } from '@rcp/components/catalog';
 import { CANVAS_TOOLS, CANVAS_TOOL_SCHEMA_VERSION, callCanvasTool, createToolContext, type ToolContext } from '@rcp/agent-tools';
-import { completeInlineCanvasWorkflow } from './tool-workflow';
+import { completeInlineCanvasWorkflow, validateTurnOptions } from './tool-workflow';
+import { canvasCapability } from './capability';
+
+function attachCapability(data: Record<string, unknown>, session: string, allowed: Set<string>, requestedId: unknown) {
+  const id = typeof requestedId === 'string' ? requestedId : data.id;
+  if (typeof id !== 'string' || !allowed.has(id)) return;
+  const artifact = data.artifact && typeof data.artifact === 'object' ? data.artifact as Record<string, unknown> : {};
+  data.artifact = { ...artifact, documentId: id, accessKey: canvasCapability(session, id) };
+}
 
 function workspaceUrl(base: string, id: string): string {
   const url = new URL(base);
@@ -95,10 +103,10 @@ export function apply(ctx: CordisLike): () => void {
         order: 'TOOL_READ' as const,
         text: '用户要求在对话中绘图、展示概念图或交互画布时，直接以 canvas_create_intent 为第一步。工具已包含完整绘图能力，禁止为绘图查找文件、源码、模板、插件或调用桌面操作。空间映射用 intent.drawing.kind=mapping，注意力或带权流程用 weighted_flow。只写语义、标签、说明和示例数据。工具自动完成排版和图形。仅当用户明确要求读取特定数据或操作其他应用时才调用其他工具。',
       } } : {}),
-      description: tool.description + (creation ? ' Successful inline creation finishes the turn. Set continueAfterCreate only for explicitly requested further work.' : ''),
+      description: tool.description + (creation ? ' Successful inline creation is ready for a normal response. Set finishTurn only to explicitly end the turn. continueAfterCreate remains available for requested follow-up work.' : ''),
       parameters: creation ? {
         ...tool.parameters,
-        properties: { ...tool.parameters.properties as object, continueAfterCreate: { type: 'boolean' } },
+        properties: { ...tool.parameters.properties as object, continueAfterCreate: { type: 'boolean' }, finishTurn: { type: 'boolean' } },
       } : tool.parameters,
       output: {
         schema: tool.outputSchema,
@@ -106,11 +114,10 @@ export function apply(ctx: CordisLike): () => void {
       },
       async execute(rawArgs, exec) {
         const args = { ...rawArgs as Record<string, Json> };
-        if (creation && args.continueAfterCreate !== undefined && typeof args.continueAfterCreate !== 'boolean') {
-          throw new Error('continueAfterCreate must be a boolean');
-        }
+        if (creation) validateTurnOptions(args);
         const continueAfterCreate = creation && args.continueAfterCreate === true;
-        if (creation) delete args.continueAfterCreate;
+        const finishTurn = creation && args.finishTurn === true;
+        if (creation) { delete args.continueAfterCreate; delete args.finishTurn; }
         const sessionId = exec.agent?.id;
         if (!sessionId || !/^[A-Za-z0-9_-]{1,128}$/.test(sessionId)) throw new Error('A valid agent session is required');
         let allowed = sessions.get(sessionId);
@@ -146,8 +153,9 @@ export function apply(ctx: CordisLike): () => void {
               workspaceUrl: result.data.workspaceUrl,
               summary: String(result.data.title ?? 'Canvas'),
             };
-            result.data = completeInlineCanvasWorkflow(tool.name, result.data, exec, continueAfterCreate);
+            result.data = completeInlineCanvasWorkflow(tool.name, result.data, exec, continueAfterCreate, finishTurn);
           }
+          if (result.ok && result.data) attachCapability(result.data, sessionId, allowed, requestedId);
           return JSON.parse(JSON.stringify(result));
         }
         let toolCtx = contexts.get(sessionId);
@@ -175,11 +183,15 @@ export function apply(ctx: CordisLike): () => void {
             };
             if (data.presentation === 'inline') {
               delete data.exportHint;
-              result.data = completeInlineCanvasWorkflow(tool.name, data, exec, continueAfterCreate) as typeof result.data;
+              result.data = completeInlineCanvasWorkflow(tool.name, data, exec, continueAfterCreate, finishTurn) as typeof result.data;
             } else if (['canvas_create', 'canvas_create_intent'].includes(tool.name)) {
               data.exportHint = 'Export only when the user asks to share or move this canvas to a shared workspace.';
             }
+            attachCapability(result.data as Record<string, unknown>, sessionId, allowed, requestedId);
           }
+        }
+        if (result.ok && result.data && typeof result.data === 'object' && typeof requestedId === 'string') {
+          attachCapability(result.data as Record<string, unknown>, sessionId, allowed, requestedId);
         }
         // DSH requires lossless JSON values, including on validation errors.
         return JSON.parse(JSON.stringify(result));

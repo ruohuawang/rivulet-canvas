@@ -1,6 +1,6 @@
 # Composing diagrams in a conversation
 
-Rivulet Canvas 1.0.6 accepts ordered `views` or a semantic `drawing` in a version 1 intent. Use
+Rivulet Canvas 1.0.7 accepts ordered `views` or a semantic `drawing` in a version 1 intent. Use
 `presentation: "inline"` on `canvas_create_intent` to show the result in the
 conversation. The independent workspace remains available when the shared
 bridge is running.
@@ -9,7 +9,7 @@ Use `drawing.kind: "mapping"` for a plane, curved surface, vectors and explanato
 Use `drawing.kind: "weighted_flow"` for a flow with score sliders, softmax and live
 weighted arrows. The compiler creates the views and bindings. Supply a drawing
 instead of the explicit layout, views and controls. On DSH, successful inline
-creation ends the turn unless the call sets `continueAfterCreate: true`.
+creation completes the canvas workflow and allows a normal response. Set `finishTurn: true` only to explicitly conclude the turn. It conflicts with `continueAfterCreate: true`.
 
 Text and formula blocks can be placed before, between and after diagrams.
 When a text or formula block is present, the compiler defaults to a

@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { DocumentEngine } from '@rcp/core';
-import { persistDocument, saveGrants } from './plugin-store';
+import { persistDocument } from './plugin-store';
 import { redactDocumentCredentials } from '@rcp/clipboard';
 import { callCanvasTool, createToolContext } from '@rcp/agent-tools';
 import type { Json } from '@rcp/protocol';
-import { isInlineControlValue } from './inline-values';
+import { isWritableInlineValue } from './inline-values';
+import { validCanvasCapability } from './capability';
 
 /** DSH Connection authenticates exact Fetch routes and admits owner peers only. */
 export interface CanvasConnection {
@@ -39,15 +40,10 @@ export function registerCanvasRoute(connection: CanvasConnection, engine: Docume
         values?: Record<string, unknown>; previewId?: string; nodeIds?: string[] };
       const { action, id, session } = input;
       if (!id || !/^[A-Za-z0-9_-]{1,128}$/.test(id) || !session || !/^[A-Za-z0-9_-]{1,128}$/.test(session)
-        || !['read', 'values', 'accept', 'reject', 'undo', 'select', 'share'].includes(action ?? '')) return json({ error: 'Invalid request' }, 400);
+        || !['read', 'values', 'accept', 'reject', 'undo', 'select'].includes(action ?? '')) return json({ error: 'Invalid request' }, 400);
       const base = `/v1/documents/${encodeURIComponent(id)}`;
-      if (action === 'share') {
-        if (bridgeUrl) await bridge(base); else await engine!.read(id);
-        let allowed = sessions.get(session);
-        if (!allowed) { allowed = new Set(); sessions.set(session, allowed); }
-        allowed.add(id); saveGrants(sessions); return json({ shared: true });
-      }
-      if (!sessions.get(session)?.has(id)) return json({ error: 'Document not shared with session' }, 403);
+      if (!sessions.get(session)?.has(id) || !validCanvasCapability(session, id, request.headers.get('x-rivulet-capability')))
+        return json({ error: 'Canvas access denied' }, 403);
       if (action === 'read') {
         const doc = bridgeUrl ? await bridge(base) : await engine!.read(id);
         return json({ document: redactDocumentCredentials(doc) });
@@ -60,7 +56,7 @@ export function registerCanvasRoute(connection: CanvasConnection, engine: Docume
         const validated: [string, Json][] = [];
         for (const [key, value] of entries) {
           if (!/^[A-Za-z0-9_-]+$/.test(key) || !Object.hasOwn(doc.variables, key)
-            || !isInlineControlValue(doc.variables[key], value)) throw new Error('Invalid variable');
+            || !isWritableInlineValue(doc, key, value)) throw new Error('Invalid variable');
           validated.push([key, value]);
         }
         const tx = { id: randomUUID(), documentId: id, baseRevision: input.revision!, actorId: 'local-user', origin: 'user' as const,

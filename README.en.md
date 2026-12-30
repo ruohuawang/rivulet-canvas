@@ -4,9 +4,14 @@
 
 Rivulet Canvas is a local interactive canvas for diagrams, charts, and parameter experiments. Create a canvas inside a DeepSeek Harness (DSH) conversation, adjust its controls in the reply, or open the standalone workspace to inspect and edit it.
 
-## What's new in 1.0.6
+## What's new in 1.0.7
 
-Inline canvases in DSH now save switch, select, and two-dimensional joystick values as well as numeric slider values. The owner route checks each value against the variable's type, and writes still use the document revision to detect conflicts. The product version is maintained in [`release.json`](release.json); the document protocol version is independent.
+Inline creation now allows a normal assistant response. Control writes validate
+types, bounds, steps, options and computed variables, and require a
+session-and-document-bound capability. Cards remain at the turn tail because
+DSH can fold tool views with the completed work details. See the
+[DSH integration notes](docs/DSH-1.0.7.md). The product version is maintained
+in [`release.json`](release.json); the document protocol version is independent.
 
 ## Quick install in DSH
 
@@ -25,7 +30,7 @@ For example, ask DSH: “Use Rivulet Canvas to create an interactive break-even 
 ## Windows distribution
 
 1. Install Node.js 20.19 or newer and DeepSeek Harness. Check `node --version`, `npm --version`, and `dsh --version` in PowerShell.
-2. Open the [Verify canvas workflow](https://github.com/ruohuawang/rivulet-canvas/actions/workflows/verify.yml), choose a successful run, and download the `rivulet-canvas-v1.0.6` artifact.
+2. Open the [Verify canvas workflow](https://github.com/ruohuawang/rivulet-canvas/actions/workflows/verify.yml), choose a successful run, and download the `rivulet-canvas-v1.0.7` artifact.
 3. Extract the complete archive to a stable directory. Keep all included files together.
 4. Close any older DSH Web window and run `Install-RivuletCanvas.cmd`. Then run `Open-Host-RivuletCanvas.cmd` to open DSH Web with the canvas plugin.
 
