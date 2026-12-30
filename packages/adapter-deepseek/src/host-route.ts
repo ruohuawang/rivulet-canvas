@@ -3,6 +3,8 @@ import type { DocumentEngine } from '@rcp/core';
 import { persistDocument, saveGrants } from './plugin-store';
 import { redactDocumentCredentials } from '@rcp/clipboard';
 import { callCanvasTool, createToolContext } from '@rcp/agent-tools';
+import type { Json } from '@rcp/protocol';
+import { isInlineControlValue } from './inline-values';
 
 /** DSH Connection authenticates exact Fetch routes and admits owner peers only. */
 export interface CanvasConnection {
@@ -34,7 +36,7 @@ export function registerCanvasRoute(connection: CanvasConnection, engine: Docume
       const text = await request.text();
       if (text.length > 65536) return json({ error: 'Request too large' }, 413);
       const input = JSON.parse(text) as { action?: string; id?: string; session?: string; revision?: number;
-        values?: Record<string, number>; previewId?: string; nodeIds?: string[] };
+        values?: Record<string, unknown>; previewId?: string; nodeIds?: string[] };
       const { action, id, session } = input;
       if (!id || !/^[A-Za-z0-9_-]{1,128}$/.test(id) || !session || !/^[A-Za-z0-9_-]{1,128}$/.test(session)
         || !['read', 'values', 'accept', 'reject', 'undo', 'select', 'share'].includes(action ?? '')) return json({ error: 'Invalid request' }, 400);
@@ -55,11 +57,14 @@ export function registerCanvasRoute(connection: CanvasConnection, engine: Docume
         if (!Number.isInteger(input.revision) || !input.values || typeof input.values !== 'object' || Array.isArray(input.values)) throw new Error('Invalid values');
         const entries = Object.entries(input.values);
         if (!entries.length || entries.length > 100) throw new Error('Invalid values');
+        const validated: [string, Json][] = [];
         for (const [key, value] of entries) {
-          if (!/^[A-Za-z0-9_-]+$/.test(key) || !doc.variables[key] || typeof value !== 'number' || !Number.isFinite(value)) throw new Error('Invalid variable');
+          if (!/^[A-Za-z0-9_-]+$/.test(key) || !Object.hasOwn(doc.variables, key)
+            || !isInlineControlValue(doc.variables[key], value)) throw new Error('Invalid variable');
+          validated.push([key, value]);
         }
         const tx = { id: randomUUID(), documentId: id, baseRevision: input.revision!, actorId: 'local-user', origin: 'user' as const,
-          operations: entries.map(([key, value]) => ({ op: 'replace' as const, path: `/variables/${key}/value`, value })) };
+          operations: validated.map(([key, value]) => ({ op: 'replace' as const, path: `/variables/${key}/value`, value })) };
         const result = bridgeUrl ? await bridge(base + '/transactions', tx) : await engine!.commitTransaction(tx);
         if (!bridgeUrl && result.status === 'committed') persistDocument(engine!, id);
         return json(result);

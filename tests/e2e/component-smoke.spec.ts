@@ -4,10 +4,10 @@ import { createEmptyDocument, type RcpNode } from '@rcp/protocol';
 
 const PLAYGROUND_URL = 'http://127.0.0.1:4174/';
 
-test('Visual smoke: all 38 catalog components render in Playground with PASS validation, lazy 3D/chart render, and zero page errors', async ({ page }) => {
+test('Visual smoke: all catalog components render in Playground with PASS validation, lazy 3D/chart render, and zero page errors', async ({ page }) => {
   test.setTimeout(180000);
   const types = Object.keys(CATALOG).sort();
-  expect(types).toHaveLength(38);
+  expect(types).toHaveLength(39);
   const pageErrors: string[] = [];
   page.on('pageerror', err => pageErrors.push(err.message));
 

@@ -32,6 +32,7 @@ const required = [
   'skills/rivulet-canvas/SKILL.md',
   'skills/rivulet-canvas/scripts/canvas.mjs',
   'docs/USER_QUICKSTART.md',
+  'docs/README.en.md',
 ];
 const credentialLike = /(^|\/)(token|bridge-store|\.env[^/]*|[^/]*\.(pem|key|p12|pfx))$/i;
 

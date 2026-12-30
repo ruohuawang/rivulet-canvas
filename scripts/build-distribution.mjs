@@ -39,13 +39,14 @@ await cp(path.join(root, 'skills', 'rivulet-canvas'), path.join(out, 'skills', '
 await mkdir(path.join(out, 'docs'), { recursive: true });
 const docFiles = [
   'README.md',
+  'README.en.md',
   'docs/USER_QUICKSTART.md',
   'docs/安装使用.md',
 ];
 for (const file of docFiles) {
   const base = file.startsWith('docs/') ? file.slice(5) : path.basename(file);
-  if (file === 'README.md') await copyIfExists(path.join(root, 'README.md'), path.join(out, 'docs', 'README.md'));
-  else { await mkdir(path.dirname(path.join(out, 'docs', base)), { recursive: true }); if (!await copyIfExists(path.join(root, file), path.join(out, 'docs', base))) throw new Error('Missing document: ' + file); }
+  await mkdir(path.dirname(path.join(out, 'docs', base)), { recursive: true });
+  if (!await copyIfExists(path.join(root, file), path.join(out, 'docs', base))) throw new Error('Missing document: ' + file);
 }
 
 await writeFile(path.join(out, 'package.json'), JSON.stringify({

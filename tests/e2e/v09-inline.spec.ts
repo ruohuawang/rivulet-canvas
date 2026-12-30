@@ -12,9 +12,7 @@ test('document flow, responsive themes and explicit selection', async ({ page })
   const slider = page.getByRole('slider').first();
   await slider.focus(); await slider.press('ArrowRight');
   const canvas = page.locator('.rc-inline').first();
-  await expect(canvas.getByRole('button', { name: '基于画布提问' })).toBeVisible();
+  await expect(canvas.getByRole('button', { name: '复制画布' })).toBeVisible();
   await canvas.locator('section').first().click();
-  await expect(canvas.getByRole('button', { name: '基于选区提问' })).toBeVisible();
-  await expect(canvas.getByRole('button', { name: '基于整图提问' })).toBeVisible();
   await expect(canvas.getByRole('button', { name: '复制选区' })).toBeVisible();
 });

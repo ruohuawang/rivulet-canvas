@@ -23166,6 +23166,21 @@ async function callCanvasTool(name2, args, ctx) {
   }
 }
 const CANVAS_TOOL_SCHEMA_VERSION = "canvas-intent-v4";
+function isInlineControlValue(variable, value) {
+  if (!variable) return false;
+  switch (variable.type) {
+    case "number":
+      return typeof value === "number" && Number.isFinite(value);
+    case "boolean":
+      return typeof value === "boolean";
+    case "string":
+      return typeof value === "string" && value.length <= 1024;
+    case "vector2":
+      return Array.isArray(value) && value.length === 2 && value.every((item) => typeof item === "number" && Number.isFinite(item));
+    default:
+      return false;
+  }
+}
 function registerCanvasRoute(connection, engine, bridgeUrl, bridgeToken, sessions2, contexts) {
   const json = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
   async function bridge(path2, body) {
@@ -23212,8 +23227,10 @@ function registerCanvasRoute(connection, engine, bridgeUrl, bridgeToken, session
         if (!Number.isInteger(input.revision) || !input.values || typeof input.values !== "object" || Array.isArray(input.values)) throw new Error("Invalid values");
         const entries2 = Object.entries(input.values);
         if (!entries2.length || entries2.length > 100) throw new Error("Invalid values");
+        const validated = [];
         for (const [key, value] of entries2) {
-          if (!/^[A-Za-z0-9_-]+$/.test(key) || !doc.variables[key] || typeof value !== "number" || !Number.isFinite(value)) throw new Error("Invalid variable");
+          if (!/^[A-Za-z0-9_-]+$/.test(key) || !Object.hasOwn(doc.variables, key) || !isInlineControlValue(doc.variables[key], value)) throw new Error("Invalid variable");
+          validated.push([key, value]);
         }
         const tx = {
           id: randomUUID(),
@@ -23221,7 +23238,7 @@ function registerCanvasRoute(connection, engine, bridgeUrl, bridgeToken, session
           baseRevision: input.revision,
           actorId: "local-user",
           origin: "user",
-          operations: entries2.map(([key, value]) => ({ op: "replace", path: `/variables/${key}/value`, value }))
+          operations: validated.map(([key, value]) => ({ op: "replace", path: `/variables/${key}/value`, value }))
         };
         const result2 = bridgeUrl ? await bridge(base + "/transactions", tx) : await engine.commitTransaction(tx);
         if (!bridgeUrl && result2.status === "committed") persistDocument(engine, id2);
@@ -23262,7 +23279,7 @@ function registerCanvasRoute(connection, engine, bridgeUrl, bridgeToken, session
     }
   } });
 }
-const version = "1.0.5";
+const version = "1.0.6";
 const release = {
   version
 };

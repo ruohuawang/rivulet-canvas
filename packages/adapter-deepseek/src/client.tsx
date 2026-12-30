@@ -3,6 +3,7 @@ import { InlineCanvasView } from '../../../apps/standalone/src/InlineCanvasView'
 import { CanvasAction, CanvasActionStyles } from '../../../apps/standalone/src/CanvasActions';
 import { readCanvasShareLink } from '@rcp/clipboard';
 import type { RcpDocument } from '@rcp/protocol';
+import { isInlineControlValue, sameInlineControlValue } from './inline-values';
 
 async function request(action: string, id: string, extra: Record<string, unknown> = {}, signal?: AbortSignal) {
   const response = await fetch('/api/rivulet-canvas', { method: 'POST', signal,
@@ -111,12 +112,13 @@ function CanvasCard({ id, sessionId, workspaceUrl }: { id: string; sessionId: st
   }, [doc]);
   function commit(next: RcpDocument, variableId?: string): Promise<boolean> {
     const desired = variableId ? next.variables[variableId]?.value : undefined;
-    if (!variableId || typeof desired !== 'number') return Promise.resolve(false);
+    if (!variableId) return Promise.resolve(false);
     const epoch = generation.current;
     const task = queue.current.then(async () => {
       const base = current.current;
       if (!base || !active.current || epoch !== generation.current) return false;
-      if (base.variables[variableId]?.value === desired) return true;
+      if (!isInlineControlValue(base.variables[variableId], desired)) return false;
+      if (sameInlineControlValue(base.variables[variableId].value, desired)) return true;
       busy.current = true;
       try {
         const result = await call('values', { revision: base.revision, values: { [variableId]: desired } });
