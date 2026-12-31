@@ -94,8 +94,16 @@ try {
   const acknowledge = page.getByRole('button', { name: '继续', exact: true });
   await acknowledge.waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {});
   if (await acknowledge.isVisible()) await acknowledge.click();
-  const input = page.locator('[contenteditable=true]').first();
-  await input.waitFor({ state: 'visible', timeout: 30_000 });
+  // DSH's composer starts as an inert [data-composer-input] and becomes
+  // contenteditable once a session is active; activate it if needed.
+  const editable = page.locator('[data-composer-input][contenteditable="true"], [contenteditable="true"]').first();
+  const input = await editable.waitFor({ state: 'visible', timeout: 30_000 }).then(() => editable).catch(async () => {
+    const candidate = page.locator('[data-composer-input], [role="textbox"]').first();
+    await candidate.waitFor({ state: 'visible', timeout: 10_000 });
+    await candidate.click();
+    await editable.waitFor({ state: 'visible', timeout: 15_000 });
+    return editable;
+  });
   await input.fill('RCP_MIXED');
   await input.press('Enter');
 
@@ -139,7 +147,8 @@ try {
   console.error('Page errors:', JSON.stringify(evidence.pageErrors).slice(0, 700));
   console.error('Console errors:', JSON.stringify(evidence.consoleErrors).slice(0, 700));
   try {
-    console.error('Visible text:', redact((await page.locator('body').innerText()).trim().slice(-1200)));
+    evidence.visibleText = redact((await page.evaluate(() => document.body?.innerText ?? '')).trim().slice(-1200));
+    console.error('Visible text:', evidence.visibleText);
   } catch { /* page may be closed */ }
   process.exitCode = 1;
 } finally {

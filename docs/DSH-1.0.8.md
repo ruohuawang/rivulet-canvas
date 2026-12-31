@@ -18,7 +18,7 @@ The probe launches an actual DSH Web host against an isolated temporary profile
 and a local OpenAI-compatible model fixture. It uses no mocked DOM and patches
 no host files.
 
-Prerequisites: Node.js >= 20.19, pnpm, DSH CLI `0.3.0-rc.5` (`dsh --version`),
+Prerequisites: Node.js >= 20.19, pnpm, DSH CLI `0.4.0-rc.1` (`dsh --version`),
 and Chrome (`RCP_CHROME_PATH`) or `pnpm exec playwright install chromium`.
 
 ```bash

@@ -55,14 +55,14 @@ jobs:
           if command -v dsh >/dev/null 2>&1; then
             echo "DSH_CMD=$(command -v dsh)" >> "$GITHUB_ENV"
             dsh --version
-          elif npm install -g @deepseek-ai/dsh@0.3.0-rc.5; then
+          elif npm install -g @deepseek-ai/dsh@0.4.0-rc.1; then
             echo "DSH_CMD=$(command -v dsh)" >> "$GITHUB_ENV"
             dsh --version
           else
             {
               echo "DSH_HOST_PROBE: NOT RUN"
               echo ""
-              echo "Reason: DSH CLI (@deepseek-ai/dsh@0.3.0-rc.5) is unavailable and installation failed."
+              echo "Reason: DSH CLI (@deepseek-ai/dsh@0.4.0-rc.1) is unavailable and installation failed."
             } >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
