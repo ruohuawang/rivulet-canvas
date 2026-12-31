@@ -7,7 +7,7 @@ import {
   beginGrantUse, clearGrantMeta, endGrantUse, isGrantRevoked, loadGrants, markSessionRevoked,
   revokeSessionGrants, saveGrants, sweepGrants, touchGrant,
 } from '../../packages/adapter-deepseek/src/plugin-store';
-import { capabilityKeyPath } from '../../packages/adapter-deepseek/src/capability';
+import { canvasCapability, capabilityKeyPath } from '../../packages/adapter-deepseek/src/capability';
 
 const savedStore = process.env.RCP_STORE_DIR;
 const savedTtl = process.env.RCP_GRANT_TTL_MS;
@@ -108,6 +108,7 @@ describe('bounded session grant store', () => {
       expect(execFileSync('icacls', [file], { encoding: 'utf8' })).toContain('SYSTEM');
     } else {
       expect(statSync(file).mode & 0o077).toBe(0);
+      expect(typeof canvasCapability('s1', 'd1')).toBe('string');
       expect(statSync(capabilityKeyPath()).mode & 0o077).toBe(0);
     }
     writeFileSync(file, '{not json');
