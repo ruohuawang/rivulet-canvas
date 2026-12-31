@@ -208,6 +208,14 @@ describe('composition layout primitives', () => {
     expect(byFill(inRow, '#FF0000')).toMatchObject({ x: 6, y: 0 });
     expect(byFill(inRow, '#00FF00')).toMatchObject({ x: 36, y: 0 });
     expect(inRow.width).toBe(46);
+    // Negative translation pads the box instead of collapsing it: the next sibling is pushed out by the same amount.
+    const negative = compile({ background: false, margin: 0, root: { row: { gap: 10, children: [
+      { transform: { translate: [-6, 0], child: { rect: { size: [20, 10], fill: '#FF0000' } } } },
+      { rect: { size: [10, 10], fill: '#00FF00' } },
+    ] } } });
+    expect(byFill(negative, '#FF0000')).toMatchObject({ x: 0, y: 0, width: 20 });
+    expect(byFill(negative, '#00FF00')).toMatchObject({ x: 36, y: 0 });
+    expect(negative.width).toBe(46);
     const rotated = compile({ background: false, margin: 0, root: { rect: { size: [60, 20], fill: '#FF0000', rotate: 30 } } });
     expect(byFill(rotated, '#FF0000')?.rotation).toBe(30);
   });
@@ -235,6 +243,7 @@ describe('composition layout primitives', () => {
     expectComposeError(() => compile({ root: { id: 'x' } }), 'COMPOSE_EMPTY_NODE');
     expectComposeError(() => compile({ root: { rect: { id: '1bad', size: [10, 10] } } }), 'COMPOSE_ID');
     expectComposeError(() => compile({ root: { rect: { size: [10, 10], fill: { scale: 'nope', value: 1 } } } }), 'COMPOSE_SCALE');
+    expectComposeError(() => compile({ connects: [], root: { rect: { size: [10, 10] } } }), 'COMPOSE_UNKNOWN_FIELD', 'composition/connects');
     expectComposeError(() => compile({ theme: 'neon', root: { rect: { size: [10, 10] } } }), 'COMPOSE_FIELD', 'composition/theme');
     expectComposeError(() => compile({ root: { place: { ref: 'a.top', child: { rect: { size: [1, 1] } } } } }), 'COMPOSE_PLACE_CONTEXT');
   });

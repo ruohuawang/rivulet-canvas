@@ -146,13 +146,13 @@ function normalizeShapes(shapes: Shape[], ports?: Ports): { shapes: Shape[]; w: 
   return { shapes: shifted, w: maxX - minX, h: maxY - minY, ...(outPorts ? { ports: outPorts } : {}) };
 }
 
-/** Like normalizeShapes, but keeps the origin (0, 0) inside the box so `transform.translate` stays visible. */
-function normalizeAnchored(shapes: Shape[], ports?: Ports): { shapes: Shape[]; w: number; h: number; ports?: Ports } {
+/** Like normalizeShapes, but keeps the origin (0, 0) and the untransformed box inside the result so `transform.translate` stays visible. */
+function normalizeAnchored(shapes: Shape[], ports?: Ports, base?: { w: number; h: number }): { shapes: Shape[]; w: number; h: number; ports?: Ports } {
   const b = boundsOf(shapes);
   if (!b) return { shapes, w: 0, h: 0, ...(ports ? { ports } : {}) };
   const [minX, minY, maxX, maxY] = b;
   const ox = Math.min(0, minX), oy = Math.min(0, minY);
-  const ex = Math.max(0, maxX), ey = Math.max(0, maxY);
+  const ex = Math.max(base?.w ?? 0, maxX), ey = Math.max(base?.h ?? 0, maxY);
   const shifted = shapes.map(s => translateShape(s, -ox, -oy));
   let outPorts: Ports | undefined;
   if (ports) {
@@ -662,7 +662,7 @@ function buildTransform(props: Record<string, unknown>, env: Env, p: string, own
       ports[k] = [px + translate[0], py + translate[1], rnx, rny];
     }
   }
-  const n = normalizeAnchored(shapes, ports);
+  const n = normalizeAnchored(shapes, ports, { w: child.w, h: child.h });
   return { seg: '', w: n.w, h: n.h, shapes: n.shapes, children: [], ports: n.ports };
 }
 
@@ -1066,7 +1066,7 @@ export interface CompositionResult {
   label?: string;
 }
 
-const ROOT_KEYS = new Set(['define', 'root', 'body', 'connects', 'vars', 'theme', 'heading', 'margin', 'background', 'caption', 'note', 'label', 'description']);
+const ROOT_KEYS = new Set(['define', 'root', 'body', 'vars', 'theme', 'heading', 'margin', 'background', 'caption', 'note', 'label', 'description']);
 
 const SCENE_NUMBER_FIELDS = ['x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'width', 'height', 'rx', 'ry'] as const;
 
