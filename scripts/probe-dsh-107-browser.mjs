@@ -96,7 +96,8 @@ try {
   // acknowledged; dismiss welcome notice and API-key onboarding in zh/en.
   const composer = page.locator('[data-composer-input][contenteditable="true"], [contenteditable="true"]').first();
   for (let round = 0; round < 60; round++) {
-    if (await composer.isEditable().catch(() => false)) break;
+    if (await composer.isEditable().catch(() => false) &&
+      await composer.evaluate(el => !el.closest('[inert]')).catch(() => false)) break;
     const dismiss = page.getByText(/^(继续|Continue|稍后配置|Configure later)$/, { exact: true }).first();
     if (await dismiss.isVisible().catch(() => false)) await dismiss.click({ timeout: 1500 }).catch(() => {});
     await page.waitForTimeout(500);
