@@ -77,7 +77,25 @@ export async function compileIntent(input: unknown, options: CompileOptions = {}
   const totalStart = Date.now();
   const limits = options.limits ?? {};
   const { value, bytes } = parseIntentInput(input, limits);
-  const intent: NormalizedIntent = validateIntent(normalizeIntent(value), limits);
+  const normalized = normalizeIntent(value);
+  if (options.titleOverride !== undefined || options.labelOverrides !== undefined) {
+    if (!normalized || typeof normalized !== 'object' || Array.isArray(normalized)) {
+      throw new IntentError('Intent must be an object', [{ code: 'INVALID_ARGS', severity: 'error', path: '/', message: 'Intent must be an object' }]);
+    }
+    const editable = normalized as import('./types').IntentDocumentV1;
+    if (options.titleOverride !== undefined) editable.title = options.titleOverride;
+    const items = [editable.groups, editable.nodes, editable.controls, editable.compute, editable.views]
+      .flatMap<{ id: string; label?: string }>(items => Array.isArray(items) ? items : []);
+    for (const [id, label] of Object.entries(options.labelOverrides ?? {})) {
+      const item = items.find(x => x && x.id === id);
+      if (!item) {
+        const message = 'Unknown label id: ' + id + '. Available IDs: ' + items.map(x => x?.id).filter(Boolean).join(', ');
+        throw new IntentError(message, [{ code: 'UNKNOWN_LABEL_ID', severity: 'error', path: '/labels/' + id, message }]);
+      }
+      item.label = label;
+    }
+  }
+  const intent: NormalizedIntent = validateIntent(normalized, limits);
 
   if (options.documentId !== undefined && !ID_PATTERN.test(options.documentId)) {
     throw new IntentError(`Invalid documentId "${options.documentId}"`, [toDiagnostic('INVALID_DOCUMENT_ID', '/documentId', `documentId must match ${ID_PATTERN.source}`)]);
