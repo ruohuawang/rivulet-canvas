@@ -4,37 +4,51 @@ import { build } from 'vite';
 
 const root = process.cwd();
 const { version } = JSON.parse(await readFile(path.join(root, 'release.json'), 'utf8'));
+// --metadata-only regenerates manifest/locale/patch without rebuilding JS bundles
+// (useful when another agent owns the TypeScript sources).
+const metadataOnly = process.argv.includes('--metadata-only');
 const workspaceAliases = [
   { find: /^@rcp\/components\/catalog$/, replacement: path.join(root, 'packages/components/src/registry.ts') },
   { find: /^@rcp\/([^/]+)$/, replacement: path.join(root, 'packages/$1/src/index.ts') },
 ];
 
-await build({
-  configFile: false,
-  root,
-  logLevel: 'warn',
-  resolve: { alias: workspaceAliases },
-  ssr: { noExternal: true },
-  build: {
-    ssr: true,
-    emptyOutDir: true,
-    outDir: 'packages/adapter-deepseek/plugin',
-    lib: {
-      entry: 'packages/adapter-deepseek/src/plugin-entry.ts',
-      formats: ['es'],
-      fileName: () => 'deepseek-canvas.mjs',
+if (!metadataOnly) {
+  await build({
+    configFile: false,
+    root,
+    logLevel: 'warn',
+    resolve: { alias: workspaceAliases },
+    ssr: { noExternal: true },
+    build: {
+      ssr: true,
+      emptyOutDir: true,
+      outDir: 'packages/adapter-deepseek/plugin',
+      lib: {
+        entry: 'packages/adapter-deepseek/src/plugin-entry.ts',
+        formats: ['es'],
+        fileName: () => 'deepseek-canvas.mjs',
+      },
+      rollupOptions: {
+        external: id => id.startsWith('node:'),
+        output: { entryFileNames: 'deepseek-canvas.mjs' },
+      },
+      minify: false,
     },
-    rollupOptions: {
-      external: id => id.startsWith('node:'),
-      output: { entryFileNames: 'deepseek-canvas.mjs' },
-    },
-    minify: false,
-  },
-});
+  });
+}
 await writeFile(path.join(root, 'packages/adapter-deepseek/plugin/package.json'), JSON.stringify({
   name: 'rivulet-canvas-dsh-plugin', version, type: 'module',
   main: './deepseek-canvas.mjs',
   exports: { '.': './deepseek-canvas.mjs', './client': './client.js', './package.json': './package.json', './locale/*.json': './locale/*.json' },
+  engines: { dsh: '>=0.3.0-rc.5' },
+  files: [
+    'deepseek-canvas.mjs',
+    'client.js',
+    'elk.bundled-*.js',
+    'cordis.patch.yml',
+    'locale/*.json',
+    'package.json',
+  ],
   dsh: { bundle: { patch: './cordis.patch.yml' }, client: { platform: 'web' } },
   description: 'Rivulet Canvas tools for DeepSeek Harness'
 }, null, 2) + '\n');
@@ -51,6 +65,8 @@ for (const [language, description] of [
 }
 await writeFile(path.join(root, 'packages/adapter-deepseek/plugin/cordis.patch.yml'),
   "- insert:\n    - id: rivulet-canvas\n      name: rivulet-canvas-dsh-plugin\n");
-console.info('Built packages/adapter-deepseek/plugin/deepseek-canvas.mjs');
+console.info(metadataOnly
+  ? 'Regenerated packages/adapter-deepseek/plugin metadata for v' + version
+  : 'Built packages/adapter-deepseek/plugin/deepseek-canvas.mjs');
 
-await import('./build-deepseek-client.mjs');
+if (!metadataOnly) await import('./build-deepseek-client.mjs');

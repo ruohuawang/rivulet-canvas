@@ -13,5 +13,5 @@ const child = spawn('dsh', ['--profile', 'tui', '--patch', `"${overlay}"`], {
   shell: true, detached: true, stdio: 'ignore',
   env: { ...process.env, RCP_BRIDGE_URL: record.bridgeUrl, RCP_BRIDGE_TOKEN: token, RCP_STANDALONE_URL: record.workspaceUrl },
 });
-child.on('error', error => { console.error(error.message); process.exitCode = 1; });
+child.on('error', error => { console.error('Launch failed:', error.message); process.exitCode = 1; });
 child.unref();

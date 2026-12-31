@@ -1,22 +1,361 @@
 var __defProp = Object.defineProperty;
 var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
-import { randomUUID, timingSafeEqual, createHmac, randomBytes } from "node:crypto";
-import { readFileSync, mkdirSync, writeFileSync, renameSync, unlinkSync, readdirSync } from "node:fs";
-import os from "node:os";
+import { randomBytes, timingSafeEqual, createHmac, createHash, randomUUID } from "node:crypto";
+import { constants, mkdirSync, lstatSync, chmodSync, openSync, writeFileSync, fchmodSync, fsyncSync, closeSync, renameSync, linkSync, unlinkSync, readFileSync, statSync, readdirSync } from "node:fs";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
+import os from "node:os";
 import require$$0$1 from "process";
 import require$$0$2 from "buffer";
 import { createRequire } from "module";
+const VERSION = "v1";
+const KEY_BYTES = 32;
+const KEY_ID_CHARS = 16;
+const DEFAULT_TTL_MS = 24 * 60 * 60 * 1e3;
+const MAX_TTL_MS = 30 * 24 * 60 * 60 * 1e3;
+const CLOCK_SKEW_MS = 5e3;
+const NO_FOLLOW = process.platform === "win32" ? 0 : constants.O_NOFOLLOW;
+let cache;
+function capabilityTtlMs() {
+  const raw = process.env.RCP_CAPABILITY_TTL_MS;
+  if (raw === void 0 || raw === "") return DEFAULT_TTL_MS;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value <= 0) return DEFAULT_TTL_MS;
+  return Math.min(Math.floor(value), MAX_TTL_MS);
+}
+function capabilityStoreDir() {
+  const raw = process.env.RCP_STORE_DIR === void 0 ? path.join(os.homedir(), ".dsh", "rivulet-canvas") : process.env.RCP_STORE_DIR;
+  if (!raw.trim() || raw.includes("\0")) throw new Error("Invalid capability store directory");
+  if (process.platform === "win32" && raw.startsWith("\\\\")) throw new Error("Invalid capability store directory");
+  const dir = path.resolve(raw);
+  if (dir === path.parse(dir).root) throw new Error("Invalid capability store directory");
+  return dir;
+}
+function clearKeyCache() {
+  cache = void 0;
+}
+function applyAcl(target) {
+  if (process.platform !== "win32") return { ok: true, detail: "posix-mode-0600" };
+  const user = process.env.USERNAME || os.userInfo().username;
+  try {
+    execFileSync(
+      "icacls",
+      [target, "/inheritance:r", "/grant:r", `${user}:F`, "SYSTEM:F"],
+      { stdio: ["ignore", "pipe", "pipe"], timeout: 15e3 }
+    );
+    return { ok: true, detail: `icacls restricted to ${user} and SYSTEM (inheritance removed)` };
+  } catch (e) {
+    return { ok: false, detail: `icacls failed: ${e.message}` };
+  }
+}
+const aclApplied = /* @__PURE__ */ new Set();
+function applyAclOnce(target) {
+  if (aclApplied.has(target)) return { ok: true, detail: "acl-verified" };
+  const result = applyAcl(target);
+  if (result.ok) aclApplied.add(target);
+  return result;
+}
+function refuseSymlink(target) {
+  const st = lstatSync(target, { throwIfNoEntry: false });
+  if (st == null ? void 0 : st.isSymbolicLink()) throw new Error("Refusing symlink in capability store path");
+  return st;
+}
+function ensureStoreDir(dir = capabilityStoreDir()) {
+  const parsed = path.parse(dir);
+  let current2 = parsed.root;
+  for (const part of dir.slice(parsed.root.length).split(path.sep).filter(Boolean)) {
+    current2 = path.join(current2, part);
+    refuseSymlink(current2);
+  }
+  mkdirSync(dir, { recursive: true, mode: 448 });
+  const st = lstatSync(dir);
+  if (!st.isDirectory() || st.isSymbolicLink()) throw new Error("Invalid capability store directory");
+  if (process.platform !== "win32") chmodSync(dir, 448);
+  else applyAclOnce(dir);
+}
+function keyIdOf(key) {
+  return createHash("sha256").update(key).digest("base64url").slice(0, KEY_ID_CHARS);
+}
+function writeKeyFile(dir, key, replace) {
+  const file = path.join(dir, ".canvas-capability-key");
+  const tmp = path.join(dir, `.canvas-capability-key.${randomBytes(8).toString("hex")}.tmp`);
+  const fd = openSync(tmp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | NO_FOLLOW, 384);
+  try {
+    writeFileSync(fd, key);
+    if (process.platform !== "win32") fchmodSync(fd, 384);
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+  if (process.platform !== "win32") chmodSync(tmp, 384);
+  else applyAcl(tmp);
+  try {
+    if (replace) ;
+    else linkSync(tmp, file);
+  } catch (e) {
+    const code2 = e.code;
+    if (code2 === "EEXIST") return;
+    if (code2 === "EPERM" || code2 === "ENOSYS" || code2 === "ENOTSUP") {
+      const direct = openSync(file, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 384);
+      try {
+        writeFileSync(direct, key);
+        if (process.platform !== "win32") fchmodSync(direct, 384);
+        fsyncSync(direct);
+      } finally {
+        closeSync(direct);
+      }
+      if (process.platform !== "win32") chmodSync(file, 384);
+      else applyAcl(file);
+      return;
+    }
+    throw e;
+  } finally {
+    try {
+      unlinkSync(tmp);
+    } catch {
+    }
+  }
+}
+function readKey(dir, file) {
+  const st = lstatSync(file);
+  if (st.isSymbolicLink() || !st.isFile()) throw new Error("Invalid canvas capability key file");
+  if (process.platform !== "win32" && (st.mode & 63) !== 0) chmodSync(file, 384);
+  const key = readFileSync(file);
+  if (key.length !== KEY_BYTES) throw new Error("Invalid canvas capability key");
+  return { key, keyId: keyIdOf(key) };
+}
+function loadKey() {
+  const dir = capabilityStoreDir();
+  ensureStoreDir(dir);
+  const file = path.join(dir, ".canvas-capability-key");
+  const st = refuseSymlink(file);
+  if (!st) {
+    writeKeyFile(dir, randomBytes(KEY_BYTES), false);
+    applyAclOnce(file);
+  }
+  const current2 = lstatSync(file);
+  if (current2.isSymbolicLink() || !current2.isFile()) throw new Error("Invalid canvas capability key file");
+  if (cache && cache.dir === dir && cache.dev === current2.dev && cache.ino === current2.ino && cache.mtimeMs === current2.mtimeMs && cache.size === current2.size) return { dir, record: cache.record };
+  const record2 = readKey(dir, file);
+  cache = { dir, record: record2, dev: current2.dev, ino: current2.ino, mtimeMs: current2.mtimeMs, size: current2.size };
+  return { dir, record: record2 };
+}
+function macFor(key, keyId, session, id2, issuedAt, expiresAt) {
+  return createHmac("sha256", key).update(JSON.stringify([VERSION, keyId, session, id2, issuedAt, expiresAt])).digest("base64url");
+}
+function safeEqual(left, right) {
+  return left.length === right.length && timingSafeEqual(left, right);
+}
+function canvasCapability(session, id2, now = Date.now()) {
+  const { record: record2 } = loadKey();
+  const issuedAt = Math.floor(now);
+  const expiresAt = issuedAt + capabilityTtlMs();
+  const mac = macFor(record2.key, record2.keyId, session, id2, issuedAt, expiresAt);
+  return `${VERSION}.${record2.keyId}.${Buffer.from(JSON.stringify([issuedAt, expiresAt, mac])).toString("base64url")}`;
+}
+function validCanvasCapability(session, id2, supplied, now = Date.now()) {
+  if (typeof supplied !== "string" || typeof session !== "string" || typeof id2 !== "string") return false;
+  const parts = supplied.split(".");
+  if (parts.length !== 3 || parts[0] !== VERSION) return false;
+  const [, keyId, encoded] = parts;
+  if (!new RegExp(`^[A-Za-z0-9_-]{${KEY_ID_CHARS}}$`).test(keyId) || !/^[A-Za-z0-9_-]+$/.test(encoded)) return false;
+  const decoded = Buffer.from(encoded, "base64url");
+  if (decoded.toString("base64url") !== encoded) return false;
+  let payload;
+  try {
+    payload = JSON.parse(decoded.toString("utf8"));
+  } catch {
+    return false;
+  }
+  if (!Array.isArray(payload) || payload.length !== 3) return false;
+  const [issuedAt, expiresAt, mac] = payload;
+  if (!Number.isSafeInteger(issuedAt) || !Number.isSafeInteger(expiresAt) || typeof mac !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(mac)) return false;
+  if (expiresAt <= issuedAt || issuedAt > now + CLOCK_SKEW_MS || expiresAt <= now) return false;
+  let loaded = loadKey();
+  if (!safeEqual(Buffer.from(loaded.record.keyId), Buffer.from(keyId))) {
+    clearKeyCache();
+    loaded = loadKey();
+  }
+  if (!safeEqual(Buffer.from(loaded.record.keyId), Buffer.from(keyId))) return false;
+  return safeEqual(Buffer.from(mac), Buffer.from(macFor(loaded.record.key, keyId, session, id2, issuedAt, expiresAt)));
+}
+const DEFAULT_GRANT_TTL_MS = 24 * 60 * 60 * 1e3;
+const DEFAULT_MAX_SESSIONS = 512;
+const DEFAULT_MAX_DOCS_PER_SESSION = 256;
+const DEFAULT_MAX_TOTAL_GRANTS = 4096;
+const DEFAULT_SWEEP_INTERVAL_MS = 5 * 60 * 1e3;
+const DEFAULT_REVOKE_GRACE_MS = 30 * 1e3;
+const metas = /* @__PURE__ */ new WeakMap();
+function numberEnv(name2, fallback, max) {
+  const raw = process.env[name2];
+  if (raw === void 0 || raw === "") return fallback;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value <= 0) return fallback;
+  return Math.min(Math.floor(value), max);
+}
+function grantTtlMs() {
+  return numberEnv("RCP_GRANT_TTL_MS", DEFAULT_GRANT_TTL_MS, 30 * 24 * 60 * 60 * 1e3);
+}
+function grantSweepIntervalMs() {
+  return numberEnv("RCP_GRANT_SWEEP_INTERVAL_MS", DEFAULT_SWEEP_INTERVAL_MS, 60 * 60 * 1e3);
+}
+function grantRevokeGraceMs() {
+  return numberEnv("RCP_GRANT_REVOKE_GRACE_MS", DEFAULT_REVOKE_GRACE_MS, 10 * 60 * 1e3);
+}
+function metaOf(grants) {
+  let map2 = metas.get(grants);
+  if (!map2) {
+    map2 = /* @__PURE__ */ new Map();
+    metas.set(grants, map2);
+  }
+  return map2;
+}
+function ensureMeta(all, grants, session, now) {
+  let meta = all.get(session);
+  if (!meta) {
+    meta = { lastUsed: now, inFlight: 0, docs: /* @__PURE__ */ new Map() };
+    all.set(session, meta);
+  }
+  for (const id2 of grants.get(session) ?? []) {
+    if (!meta.docs.has(id2)) meta.docs.set(id2, { lastUsed: meta.lastUsed, inFlight: 0 });
+  }
+  return meta;
+}
+function touchGrant(grants, session, id2, now = Date.now()) {
+  var _a2;
+  const all = metaOf(grants);
+  const meta = ensureMeta(all, grants, session, now);
+  meta.lastUsed = now;
+  if (id2) meta.docs.set(id2, { lastUsed: now, inFlight: ((_a2 = meta.docs.get(id2)) == null ? void 0 : _a2.inFlight) ?? 0 });
+}
+function beginGrantUse(grants, session, id2, now = Date.now()) {
+  if (!grants.has(session)) grants.set(session, /* @__PURE__ */ new Set());
+  const all = metaOf(grants);
+  const meta = ensureMeta(all, grants, session, now);
+  meta.lastUsed = now;
+  meta.inFlight++;
+  if (id2) {
+    const doc = meta.docs.get(id2) ?? { lastUsed: now, inFlight: 0 };
+    doc.lastUsed = now;
+    doc.inFlight++;
+    meta.docs.set(id2, doc);
+  }
+}
+function endGrantUse(grants, session, id2, now = Date.now()) {
+  const meta = metaOf(grants).get(session);
+  if (!meta) return;
+  meta.inFlight = Math.max(0, meta.inFlight - 1);
+  meta.lastUsed = now;
+  if (id2) {
+    const doc = meta.docs.get(id2);
+    if (doc) {
+      doc.inFlight = Math.max(0, doc.inFlight - 1);
+      doc.lastUsed = now;
+    }
+  }
+}
+function isGrantRevoked(grants, session) {
+  var _a2;
+  return ((_a2 = metaOf(grants).get(session)) == null ? void 0 : _a2.revokedAt) !== void 0;
+}
+function markSessionRevoked(grants, session, now = Date.now(), graceMs = grantRevokeGraceMs()) {
+  const all = metaOf(grants);
+  const meta = ensureMeta(all, grants, session, now);
+  meta.revokedAt = now;
+  meta.graceMs = graceMs;
+  sweepGrants(grants, now);
+}
+function sweepGrants(grants, now = Date.now()) {
+  var _a2, _b2, _c, _d, _e, _f;
+  const all = metaOf(grants);
+  const ttl = grantTtlMs();
+  let removed = 0;
+  for (const [session, ids] of grants) {
+    const meta = ensureMeta(all, grants, session, now);
+    for (const key of [...meta.docs.keys()]) if (!ids.has(key)) meta.docs.delete(key);
+    if (meta.revokedAt !== void 0 && now >= meta.revokedAt + (meta.graceMs ?? 0) && meta.inFlight === 0) {
+      removed += ids.size;
+      grants.delete(session);
+      all.delete(session);
+      continue;
+    }
+    for (const [id2, doc] of meta.docs) {
+      if (doc.inFlight === 0 && now - doc.lastUsed > ttl) {
+        meta.docs.delete(id2);
+        ids.delete(id2);
+        removed++;
+      }
+    }
+    const maxDocs = DEFAULT_MAX_DOCS_PER_SESSION;
+    if (meta.docs.size > maxDocs) {
+      const candidates = [...meta.docs].filter(([, doc]) => doc.inFlight === 0).sort((a, b) => a[1].lastUsed - b[1].lastUsed);
+      for (const [id2] of candidates) {
+        if (meta.docs.size <= maxDocs) break;
+        meta.docs.delete(id2);
+        ids.delete(id2);
+        removed++;
+      }
+    }
+    if (!ids.size && meta.inFlight === 0) {
+      grants.delete(session);
+      all.delete(session);
+    }
+  }
+  const maxSessions = DEFAULT_MAX_SESSIONS;
+  if (grants.size > maxSessions) {
+    const candidates = [...grants.keys()].filter((s) => {
+      var _a3;
+      return (((_a3 = all.get(s)) == null ? void 0 : _a3.inFlight) ?? 0) === 0;
+    }).sort((a, b) => {
+      var _a3, _b3;
+      return (((_a3 = all.get(a)) == null ? void 0 : _a3.lastUsed) ?? 0) - (((_b3 = all.get(b)) == null ? void 0 : _b3.lastUsed) ?? 0);
+    });
+    for (const session of candidates) {
+      if (grants.size <= maxSessions) break;
+      removed += ((_a2 = grants.get(session)) == null ? void 0 : _a2.size) ?? 0;
+      grants.delete(session);
+      all.delete(session);
+    }
+  }
+  let total = 0;
+  for (const ids of grants.values()) total += ids.size;
+  if (total > DEFAULT_MAX_TOTAL_GRANTS) {
+    const entries2 = [];
+    for (const [session, ids] of grants) {
+      const meta = all.get(session);
+      for (const id2 of ids) {
+        if ((((_b2 = meta == null ? void 0 : meta.docs.get(id2)) == null ? void 0 : _b2.inFlight) ?? 0) === 0 && ((meta == null ? void 0 : meta.inFlight) ?? 0) === 0) {
+          entries2.push([session, id2, ((_c = meta == null ? void 0 : meta.docs.get(id2)) == null ? void 0 : _c.lastUsed) ?? (meta == null ? void 0 : meta.lastUsed) ?? 0]);
+        }
+      }
+    }
+    entries2.sort((a, b) => a[2] - b[2]);
+    for (const [session, id2] of entries2) {
+      if (total <= DEFAULT_MAX_TOTAL_GRANTS) break;
+      (_d = grants.get(session)) == null ? void 0 : _d.delete(id2);
+      (_e = all.get(session)) == null ? void 0 : _e.docs.delete(id2);
+      if (!((_f = grants.get(session)) == null ? void 0 : _f.size)) {
+        grants.delete(session);
+        all.delete(session);
+      }
+      total--;
+      removed++;
+    }
+  }
+  return removed;
+}
 function persistDocument(engine, id2) {
   const doc = engine.readSync(id2);
   if (!doc) return;
-  const dir = process.env.RCP_STORE_DIR || path.join(os.homedir(), ".dsh", "rivulet-canvas");
-  mkdirSync(dir, { recursive: true });
+  const dir = capabilityStoreDir();
+  ensureStoreDir(dir);
   const file = path.join(dir, id2.replace(/[^A-Za-z0-9_-]/g, "_") + ".json");
   const tmp = file + "." + randomUUID() + ".tmp";
   try {
     writeFileSync(tmp, JSON.stringify(doc, null, 2), { flag: "wx", mode: 384 });
+    if (process.platform !== "win32") chmodSync(tmp, 384);
+    else applyAcl(tmp);
     renameSync(tmp, file);
   } finally {
     try {
@@ -25,21 +364,41 @@ function persistDocument(engine, id2) {
     }
   }
 }
-const grantFile = () => path.join(process.env.RCP_STORE_DIR || path.join(os.homedir(), ".dsh", "rivulet-canvas"), "session-grants.json");
+const grantFile = () => path.join(capabilityStoreDir(), "session-grants.json");
 function loadGrants() {
+  const file = grantFile();
+  let raw;
   try {
-    const raw = JSON.parse(readFileSync(grantFile(), "utf8"));
-    return new Map(raw.filter(([key, ids]) => /^[A-Za-z0-9_-]{1,128}$/.test(key) && Array.isArray(ids)).map(([key, ids]) => [key, new Set(ids.filter((id2) => /^[A-Za-z0-9_-]{1,128}$/.test(id2)))]));
+    raw = JSON.parse(readFileSync(file, "utf8"));
   } catch {
     return /* @__PURE__ */ new Map();
   }
+  const now = Date.now();
+  let baseline = now;
+  try {
+    baseline = Math.min(Math.max(statSync(file).mtimeMs, 0), now);
+  } catch {
+  }
+  const entries2 = Array.isArray(raw) ? raw.filter((entry) => Array.isArray(entry) && typeof entry[0] === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(entry[0]) && Array.isArray(entry[1])).map(([key, ids]) => [key, new Set(ids.filter((id2) => typeof id2 === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(id2)))]) : [];
+  const grants = new Map(entries2);
+  const all = metaOf(grants);
+  for (const session of grants.keys()) {
+    const meta = ensureMeta(all, grants, session, baseline);
+    meta.lastUsed = baseline;
+    for (const doc of meta.docs.values()) doc.lastUsed = baseline;
+  }
+  sweepGrants(grants, now);
+  return grants;
 }
 function saveGrants(grants) {
   const file = grantFile();
-  mkdirSync(path.dirname(file), { recursive: true });
+  const dir = path.dirname(file);
+  ensureStoreDir(dir);
   const tmp = file + "." + randomUUID() + ".tmp";
   try {
     writeFileSync(tmp, JSON.stringify([...grants].map(([key, ids]) => [key, [...ids]])), { flag: "wx", mode: 384 });
+    if (process.platform !== "win32") chmodSync(tmp, 384);
+    else applyAcl(tmp);
     renameSync(tmp, file);
   } finally {
     try {
@@ -640,11 +999,11 @@ function requireCodegen() {
         const rhs = this.rhs === void 0 ? "" : ` = ${this.rhs}`;
         return `${varKind} ${this.name}${rhs};` + _n;
       }
-      optimizeNames(names2, constants) {
+      optimizeNames(names2, constants2) {
         if (!names2[this.name.str])
           return;
         if (this.rhs)
-          this.rhs = optimizeExpr(this.rhs, names2, constants);
+          this.rhs = optimizeExpr(this.rhs, names2, constants2);
         return this;
       }
       get names() {
@@ -661,10 +1020,10 @@ function requireCodegen() {
       render({ _n }) {
         return `${this.lhs} = ${this.rhs};` + _n;
       }
-      optimizeNames(names2, constants) {
+      optimizeNames(names2, constants2) {
         if (this.lhs instanceof code_1.Name && !names2[this.lhs.str] && !this.sideEffects)
           return;
-        this.rhs = optimizeExpr(this.rhs, names2, constants);
+        this.rhs = optimizeExpr(this.rhs, names2, constants2);
         return this;
       }
       get names() {
@@ -725,8 +1084,8 @@ function requireCodegen() {
       optimizeNodes() {
         return `${this.code}` ? this : void 0;
       }
-      optimizeNames(names2, constants) {
-        this.code = optimizeExpr(this.code, names2, constants);
+      optimizeNames(names2, constants2) {
+        this.code = optimizeExpr(this.code, names2, constants2);
         return this;
       }
       get names() {
@@ -755,12 +1114,12 @@ function requireCodegen() {
         }
         return nodes2.length > 0 ? this : void 0;
       }
-      optimizeNames(names2, constants) {
+      optimizeNames(names2, constants2) {
         const { nodes: nodes2 } = this;
         let i = nodes2.length;
         while (i--) {
           const n = nodes2[i];
-          if (n.optimizeNames(names2, constants))
+          if (n.optimizeNames(names2, constants2))
             continue;
           subtractNames(names2, n.names);
           nodes2.splice(i, 1);
@@ -813,12 +1172,12 @@ function requireCodegen() {
           return void 0;
         return this;
       }
-      optimizeNames(names2, constants) {
+      optimizeNames(names2, constants2) {
         var _a2;
-        this.else = (_a2 = this.else) === null || _a2 === void 0 ? void 0 : _a2.optimizeNames(names2, constants);
-        if (!(super.optimizeNames(names2, constants) || this.else))
+        this.else = (_a2 = this.else) === null || _a2 === void 0 ? void 0 : _a2.optimizeNames(names2, constants2);
+        if (!(super.optimizeNames(names2, constants2) || this.else))
           return;
-        this.condition = optimizeExpr(this.condition, names2, constants);
+        this.condition = optimizeExpr(this.condition, names2, constants2);
         return this;
       }
       get names() {
@@ -841,10 +1200,10 @@ function requireCodegen() {
       render(opts) {
         return `for(${this.iteration})` + super.render(opts);
       }
-      optimizeNames(names2, constants) {
-        if (!super.optimizeNames(names2, constants))
+      optimizeNames(names2, constants2) {
+        if (!super.optimizeNames(names2, constants2))
           return;
-        this.iteration = optimizeExpr(this.iteration, names2, constants);
+        this.iteration = optimizeExpr(this.iteration, names2, constants2);
         return this;
       }
       get names() {
@@ -880,10 +1239,10 @@ function requireCodegen() {
       render(opts) {
         return `for(${this.varKind} ${this.name} ${this.loop} ${this.iterable})` + super.render(opts);
       }
-      optimizeNames(names2, constants) {
-        if (!super.optimizeNames(names2, constants))
+      optimizeNames(names2, constants2) {
+        if (!super.optimizeNames(names2, constants2))
           return;
-        this.iterable = optimizeExpr(this.iterable, names2, constants);
+        this.iterable = optimizeExpr(this.iterable, names2, constants2);
         return this;
       }
       get names() {
@@ -925,11 +1284,11 @@ function requireCodegen() {
         (_b2 = this.finally) === null || _b2 === void 0 ? void 0 : _b2.optimizeNodes();
         return this;
       }
-      optimizeNames(names2, constants) {
+      optimizeNames(names2, constants2) {
         var _a2, _b2;
-        super.optimizeNames(names2, constants);
-        (_a2 = this.catch) === null || _a2 === void 0 ? void 0 : _a2.optimizeNames(names2, constants);
-        (_b2 = this.finally) === null || _b2 === void 0 ? void 0 : _b2.optimizeNames(names2, constants);
+        super.optimizeNames(names2, constants2);
+        (_a2 = this.catch) === null || _a2 === void 0 ? void 0 : _a2.optimizeNames(names2, constants2);
+        (_b2 = this.finally) === null || _b2 === void 0 ? void 0 : _b2.optimizeNames(names2, constants2);
         return this;
       }
       get names() {
@@ -1230,7 +1589,7 @@ function requireCodegen() {
     function addExprNames(names2, from) {
       return from instanceof code_1._CodeOrName ? addNames(names2, from.names) : names2;
     }
-    function optimizeExpr(expr, names2, constants) {
+    function optimizeExpr(expr, names2, constants2) {
       if (expr instanceof code_1.Name)
         return replaceName(expr);
       if (!canOptimize(expr))
@@ -1245,14 +1604,14 @@ function requireCodegen() {
         return items2;
       }, []));
       function replaceName(n) {
-        const c = constants[n.str];
+        const c = constants2[n.str];
         if (c === void 0 || names2[n.str] !== 1)
           return n;
         delete names2[n.str];
         return c;
       }
       function canOptimize(e) {
-        return e instanceof code_1._Code && e._items.some((c) => c instanceof code_1.Name && names2[c.str] === 1 && constants[c.str] !== void 0);
+        return e instanceof code_1._Code && e._items.some((c) => c instanceof code_1.Name && names2[c.str] === 1 && constants2[c.str] !== void 0);
       }
     }
     function subtractNames(names2, from) {
@@ -23207,17 +23566,15 @@ function isWritableInlineValue(doc, id2, value) {
       if (!Array.isArray(options) || !options.includes(value)) return false;
     } else if (node.type === "control.slider" || node.type === "control.knob") {
       if (typeof value !== "number") return false;
-      const p = { ...node.props };
+      const limits = {};
       for (const key of ["min", "max", "step"]) {
         const ref2 = node.bindings[key];
-        if (ref2) p[key] = ((_b2 = doc.variables[ref2]) == null ? void 0 : _b2.value) ?? null;
+        const raw = ref2 ? (_b2 = doc.variables[ref2]) == null ? void 0 : _b2.value : node.props[key];
+        if (raw === void 0) continue;
+        if (typeof raw !== "number" || !Number.isFinite(raw)) return false;
+        limits[key] = raw;
       }
-      if (!inRange(
-        value,
-        typeof p.min === "number" ? p.min : void 0,
-        typeof p.max === "number" ? p.max : void 0,
-        typeof p.step === "number" ? p.step : void 0
-      )) return false;
+      if (!inRange(value, limits.min, limits.max, limits.step)) return false;
     } else if (node.type === "control.joystick2d" || node.type === "control.point") {
       if (!Array.isArray(value) || value.some((v) => typeof v !== "number" || !inRange(v, -1, 1))) return false;
       if (node.type === "control.joystick2d" && Math.hypot(Number(value[0]), Number(value[1])) > 1.0001) return false;
@@ -23226,27 +23583,6 @@ function isWritableInlineValue(doc, id2, value) {
     } else return false;
   }
   return true;
-}
-function secret() {
-  const dir = process.env.RCP_STORE_DIR || path.join(os.homedir(), ".dsh", "rivulet-canvas");
-  mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, ".canvas-capability-key");
-  try {
-    writeFileSync(file, randomBytes(32), { flag: "wx", mode: 384 });
-  } catch (e) {
-    if (e.code !== "EEXIST") throw e;
-  }
-  const key = readFileSync(file);
-  if (key.length !== 32) throw new Error("Invalid canvas capability key");
-  return key;
-}
-function canvasCapability(session, id2) {
-  return createHmac("sha256", secret()).update(JSON.stringify([session, id2])).digest("base64url");
-}
-function validCanvasCapability(session, id2, supplied) {
-  if (!supplied || !/^[A-Za-z0-9_-]{43}$/.test(supplied)) return false;
-  const expected = Buffer.from(canvasCapability(session, id2));
-  return timingSafeEqual(expected, Buffer.from(supplied));
 }
 function registerCanvasRoute(connection, engine, bridgeUrl, bridgeToken, sessions2, contexts) {
   const json = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -23264,78 +23600,90 @@ function registerCanvasRoute(connection, engine, bridgeUrl, bridgeToken, session
     var _a2;
     if (request.headers.get("x-rivulet-canvas") !== "1") return json({ error: "Invalid request header" }, 403);
     const origin = request.headers.get("origin");
-    if (origin && new URL(origin).host !== request.headers.get("host")) return json({ error: "Invalid origin" }, 403);
+    if (origin) {
+      try {
+        if (new URL(origin).host !== request.headers.get("host")) return json({ error: "Invalid origin" }, 403);
+      } catch {
+        return json({ error: "Invalid origin" }, 403);
+      }
+    }
     try {
       const text2 = await request.text();
       if (text2.length > 65536) return json({ error: "Request too large" }, 413);
       const input = JSON.parse(text2);
       const { action, id: id2, session } = input;
       if (!id2 || !/^[A-Za-z0-9_-]{1,128}$/.test(id2) || !session || !/^[A-Za-z0-9_-]{1,128}$/.test(session) || !["read", "values", "accept", "reject", "undo", "select"].includes(action ?? "")) return json({ error: "Invalid request" }, 400);
-      const base = `/v1/documents/${encodeURIComponent(id2)}`;
-      if (!((_a2 = sessions2.get(session)) == null ? void 0 : _a2.has(id2)) || !validCanvasCapability(session, id2, request.headers.get("x-rivulet-capability")))
+      if (!((_a2 = sessions2.get(session)) == null ? void 0 : _a2.has(id2)) || isGrantRevoked(sessions2, session) || !validCanvasCapability(session, id2, request.headers.get("x-rivulet-capability")))
         return json({ error: "Canvas access denied" }, 403);
-      if (action === "read") {
-        const doc = bridgeUrl ? await bridge(base) : await engine.read(id2);
-        return json({ document: redactDocumentCredentials(doc) });
-      }
-      if (action === "values") {
-        const doc = bridgeUrl ? await bridge(base) : await engine.read(id2);
-        if (!Number.isInteger(input.revision) || !input.values || typeof input.values !== "object" || Array.isArray(input.values)) throw new Error("Invalid values");
-        const entries2 = Object.entries(input.values);
-        if (!entries2.length || entries2.length > 100) throw new Error("Invalid values");
-        const validated = [];
-        for (const [key, value] of entries2) {
-          if (!/^[A-Za-z0-9_-]+$/.test(key) || !Object.hasOwn(doc.variables, key) || !isWritableInlineValue(doc, key, value)) throw new Error("Invalid variable");
-          validated.push([key, value]);
+      const base = `/v1/documents/${encodeURIComponent(id2)}`;
+      beginGrantUse(sessions2, session, id2);
+      try {
+        touchGrant(sessions2, session, id2);
+        if (action === "read") {
+          const doc = bridgeUrl ? await bridge(base) : await engine.read(id2);
+          return json({ document: redactDocumentCredentials(doc) });
         }
-        const tx = {
-          id: randomUUID(),
-          documentId: id2,
-          baseRevision: input.revision,
-          actorId: "local-user",
-          origin: "user",
-          operations: validated.map(([key, value]) => ({ op: "replace", path: `/variables/${key}/value`, value }))
-        };
-        const result2 = bridgeUrl ? await bridge(base + "/transactions", tx) : await engine.commitTransaction(tx);
-        if (!bridgeUrl && result2.status === "committed") persistDocument(engine, id2);
-        return json(result2);
-      }
-      if (action === "select") {
-        const ids = input.nodeIds;
-        if (!Array.isArray(ids) || ids.length > 1e3 || ids.some((n) => typeof n !== "string")) throw new Error("Invalid selection");
-        let context = contexts.get(session);
-        if (!context && !bridgeUrl) {
-          context = createToolContext(engine, session, (docId) => {
-            var _a3;
-            return Boolean((_a3 = sessions2.get(session)) == null ? void 0 : _a3.has(docId));
-          });
-          contexts.set(session, context);
+        if (action === "values") {
+          const doc = bridgeUrl ? await bridge(base) : await engine.read(id2);
+          if (!Number.isInteger(input.revision) || !input.values || typeof input.values !== "object" || Array.isArray(input.values)) throw new Error("Invalid values");
+          const entries2 = Object.entries(input.values);
+          if (!entries2.length || entries2.length > 100) throw new Error("Invalid values");
+          const validated = [];
+          for (const [key, value] of entries2) {
+            if (!/^[A-Za-z0-9_-]+$/.test(key) || !Object.hasOwn(doc.variables, key) || !isWritableInlineValue(doc, key, value)) throw new Error("Invalid variable");
+            validated.push([key, value]);
+          }
+          const tx = {
+            id: randomUUID(),
+            documentId: id2,
+            baseRevision: input.revision,
+            actorId: "local-user",
+            origin: "user",
+            operations: validated.map(([key, value]) => ({ op: "replace", path: `/variables/${key}/value`, value }))
+          };
+          const result2 = bridgeUrl ? await bridge(base + "/transactions", tx) : await engine.commitTransaction(tx);
+          if (!bridgeUrl && result2.status === "committed") persistDocument(engine, id2);
+          return json(result2);
         }
-        const result2 = bridgeUrl ? await bridge("/v1/tools", { name: "canvas_select", args: { id: id2, nodeIds: ids }, sessionId: session }) : await callCanvasTool("canvas_select", { id: id2, nodeIds: ids }, context);
-        return json(result2);
+        if (action === "select") {
+          const ids = input.nodeIds;
+          if (!Array.isArray(ids) || ids.length > 1e3 || ids.some((n) => typeof n !== "string")) throw new Error("Invalid selection");
+          let context = contexts.get(session);
+          if (!context && !bridgeUrl) {
+            context = createToolContext(engine, session, (docId) => {
+              var _a3;
+              return Boolean((_a3 = sessions2.get(session)) == null ? void 0 : _a3.has(docId));
+            });
+            contexts.set(session, context);
+          }
+          const result2 = bridgeUrl ? await bridge("/v1/tools", { name: "canvas_select", args: { id: id2, nodeIds: ids }, sessionId: session }) : await callCanvasTool("canvas_select", { id: id2, nodeIds: ids }, context);
+          return json(result2);
+        }
+        if (action === "undo") {
+          const result2 = bridgeUrl ? await bridge(base + "/undo", {}) : await engine.undo(id2);
+          if (!bridgeUrl && result2.status === "committed") persistDocument(engine, id2);
+          return json(result2);
+        }
+        if (!input.previewId || !/^[A-Za-z0-9_-]{1,128}$/.test(input.previewId)) throw new Error("Invalid preview");
+        const preview = input.previewId;
+        let result;
+        if (bridgeUrl) result = await bridge(base + `/previews/${preview}/${action}`, {});
+        else {
+          const current2 = engine.getPreview(preview);
+          if (!current2 || current2.tx.documentId !== id2) throw new Error("Preview not found");
+          result = action === "accept" ? await engine.acceptPreview(preview) : { rejected: engine.rejectPreview(preview) };
+          if (action === "accept" && result.status === "committed") persistDocument(engine, id2);
+        }
+        return json(result);
+      } finally {
+        endGrantUse(sessions2, session, id2);
       }
-      if (action === "undo") {
-        const result2 = bridgeUrl ? await bridge(base + "/undo", {}) : await engine.undo(id2);
-        if (!bridgeUrl && result2.status === "committed") persistDocument(engine, id2);
-        return json(result2);
-      }
-      if (!input.previewId || !/^[A-Za-z0-9_-]{1,128}$/.test(input.previewId)) throw new Error("Invalid preview");
-      const preview = input.previewId;
-      let result;
-      if (bridgeUrl) result = await bridge(base + `/previews/${preview}/${action}`, {});
-      else {
-        const current2 = engine.getPreview(preview);
-        if (!current2 || current2.tx.documentId !== id2) throw new Error("Preview not found");
-        result = action === "accept" ? await engine.acceptPreview(preview) : { rejected: engine.rejectPreview(preview) };
-        if (action === "accept" && result.status === "committed") persistDocument(engine, id2);
-      }
-      return json(result);
     } catch {
       return json({ error: "Canvas request failed" }, 400);
     }
   } });
 }
-const version = "1.0.7";
+const version = "1.0.8";
 const release = {
   version
 };
@@ -25059,14 +25407,43 @@ function createDiskEngine() {
   return engine;
 }
 function apply(ctx) {
-  var _a2;
+  var _a2, _b2, _c;
   const bridgeUrl = process.env.RCP_BRIDGE_URL;
   const bridgeToken = process.env.RCP_BRIDGE_TOKEN;
   if (bridgeUrl && (!bridgeToken || new URL(bridgeUrl).hostname !== "127.0.0.1" || new URL(bridgeUrl).protocol !== "http:")) throw new Error("Shared bridge requires RCP_BRIDGE_TOKEN and a 127.0.0.1 HTTP URL");
   const engine = bridgeUrl ? null : createDiskEngine();
   const contexts = /* @__PURE__ */ new Map();
   const disposers = [];
-  (_a2 = ctx.inject) == null ? void 0 : _a2.call(ctx, ["connection"], (web) => {
+  const grantCreated = (session, id2) => {
+    let allowed = sessions.get(session);
+    if (!allowed) {
+      allowed = /* @__PURE__ */ new Set();
+      sessions.set(session, allowed);
+    }
+    allowed.add(id2);
+    touchGrant(sessions, session, id2);
+    sweepGrants(sessions);
+    saveGrants(sessions);
+  };
+  const sweepTimer = setInterval(() => {
+    if (sweepGrants(sessions) > 0) saveGrants(sessions);
+  }, grantSweepIntervalMs());
+  (_a2 = sweepTimer.unref) == null ? void 0 : _a2.call(sweepTimer);
+  disposers.push(() => clearInterval(sweepTimer));
+  const onDisposed = (payload) => {
+    var _a3, _b3;
+    const candidate = typeof payload === "string" ? payload : payload && typeof payload === "object" ? payload : void 0;
+    const sessionId = candidate && typeof candidate === "object" ? ((_a3 = candidate.agent) == null ? void 0 : _a3.id) ?? ((_b3 = candidate.session) == null ? void 0 : _b3.id) ?? candidate.id : candidate;
+    if (typeof sessionId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(sessionId)) return;
+    markSessionRevoked(sessions, sessionId);
+    contexts.delete(sessionId);
+    saveGrants(sessions);
+  };
+  for (const event of ["session/disposed", "agent/disposed"]) {
+    const stop = (_b2 = ctx.on) == null ? void 0 : _b2.call(ctx, event, onDisposed);
+    if (typeof stop === "function") disposers.push(stop);
+  }
+  (_c = ctx.inject) == null ? void 0 : _c.call(ctx, ["connection"], (web) => {
     web.effect(() => registerCanvasRoute(web.connection, engine, bridgeUrl, bridgeToken, sessions, contexts));
   });
   if (process.env.RCP_ENABLE_HOST_PROBE === "1") disposers.push(ctx.tools.register({
@@ -25099,7 +25476,7 @@ function apply(ctx) {
         render: (_args, value) => [{ type: "text", text: JSON.stringify(value) }]
       },
       async execute(rawArgs, exec) {
-        var _a3, _b2;
+        var _a3, _b3;
         const args = { ...rawArgs };
         if (creation) validateTurnOptions(args);
         const continueAfterCreate = creation && args.continueAfterCreate === true;
@@ -25110,6 +25487,7 @@ function apply(ctx) {
         }
         const sessionId = (_a3 = exec.agent) == null ? void 0 : _a3.id;
         if (!sessionId || !/^[A-Za-z0-9_-]{1,128}$/.test(sessionId)) throw new Error("A valid agent session is required");
+        if (isGrantRevoked(sessions, sessionId)) throw new Error("Agent session has been disposed");
         let allowed = sessions.get(sessionId);
         if (!allowed) {
           allowed = /* @__PURE__ */ new Set();
@@ -25117,95 +25495,97 @@ function apply(ctx) {
         }
         const requestedId = rawArgs == null ? void 0 : rawArgs.id;
         if (typeof requestedId === "string" && !allowed.has(requestedId)) throw new Error("Document is not shared with this session");
-        if ((_b2 = exec.signal) == null ? void 0 : _b2.aborted) throw new Error("Aborted");
-        if (bridgeUrl) {
-          const health = await fetch(new URL("/v1/health", bridgeUrl), {
-            headers: { Authorization: `Bearer ${bridgeToken}` },
-            signal: exec.signal
-          });
-          const capabilities = health.ok ? await health.json() : {};
-          if (capabilities.toolSchemaVersion !== CANVAS_TOOL_SCHEMA_VERSION) {
-            throw new Error("Canvas Bridge is incompatible. Stop the owned service with Stop-RivuletCanvas.cmd, run Install-RivuletCanvas.cmd again, then reopen DSH.");
-          }
-          const response = await fetch(new URL("/v1/tools", bridgeUrl), {
-            method: "POST",
-            signal: exec.signal,
-            headers: { Authorization: `Bearer ${bridgeToken}`, "Content-Type": "application/json" },
-            body: JSON.stringify({ name: tool.name, args, sessionId })
-          });
-          if (!response.ok) throw new Error(`Canvas bridge HTTP ${response.status}`);
-          const result2 = await response.json();
-          if (result2.ok && result2.data && ["canvas_create", "canvas_create_intent", "canvas_import"].includes(tool.name) && typeof result2.data.id === "string") {
-            allowed.add(result2.data.id);
-            saveGrants(sessions);
-          }
-          if (result2.ok && result2.data) result2.data.storageMode = "shared";
-          if (result2.ok && result2.data && typeof result2.data.id === "string") {
-            const base = process.env.RCP_STANDALONE_URL ?? "http://127.0.0.1:4318/";
-            result2.data.workspaceUrl = workspaceUrl(base, result2.data.id);
-            result2.data.artifact = {
-              kind: "rivulet.canvas",
-              protocolVersion: "0.1.0",
-              documentId: result2.data.id,
-              revision: result2.data.revision ?? 0,
-              title: result2.data.title ?? "Canvas",
-              presentation: result2.data.presentation ?? "workspace",
-              workspaceUrl: result2.data.workspaceUrl,
-              summary: String(result2.data.title ?? "Canvas")
-            };
-            result2.data = completeInlineCanvasWorkflow(tool.name, result2.data, exec, continueAfterCreate, finishTurn);
-          }
-          if (result2.ok && result2.data) attachCapability(result2.data, sessionId, allowed, requestedId);
-          return JSON.parse(JSON.stringify(result2));
-        }
-        let toolCtx = contexts.get(sessionId);
-        if (!toolCtx) {
-          toolCtx = createToolContext(engine, sessionId, (docId) => {
-            const allow = sessions.get(sessionId);
-            return Boolean(allow == null ? void 0 : allow.has(docId));
-          });
-          contexts.set(sessionId, toolCtx);
-        }
-        const result = await callCanvasTool(tool.name, args, toolCtx);
-        if (result.ok && result.data && typeof result.data === "object" && "id" in result.data && ["canvas_create", "canvas_create_intent", "canvas_import"].includes(tool.name)) {
-          allowed.add(String(result.data.id));
-          saveGrants(sessions);
-        }
-        if (result.ok) {
-          if (tool.name === "canvas_patch" && result.data && typeof result.data === "object" && result.data.status === "committed" && typeof args.id === "string") persistDocument(engine, args.id);
-          if (["canvas_create", "canvas_create_intent", "canvas_import"].includes(tool.name) && result.data && typeof result.data === "object" && "id" in result.data) persistDocument(engine, String(result.data.id));
-        }
-        if (result.ok && result.data && typeof result.data === "object" && "id" in result.data) {
-          const data = result.data;
-          if (typeof data.id === "string") {
-            data.storageMode = "offline";
-            data.artifact = {
-              kind: "rivulet.canvas",
-              protocolVersion: "0.1.0",
-              documentId: data.id,
-              revision: data.revision ?? 0,
-              title: data.title ?? "Canvas",
-              presentation: data.presentation ?? "workspace",
-              summary: String(data.title ?? "Canvas")
-            };
-            if (data.presentation === "inline") {
-              delete data.exportHint;
-              result.data = completeInlineCanvasWorkflow(tool.name, data, exec, continueAfterCreate, finishTurn);
-            } else if (["canvas_create", "canvas_create_intent"].includes(tool.name)) {
-              data.exportHint = "Export only when the user asks to share or move this canvas to a shared workspace.";
+        if ((_b3 = exec.signal) == null ? void 0 : _b3.aborted) throw new Error("Aborted");
+        const activeId = typeof requestedId === "string" ? requestedId : void 0;
+        beginGrantUse(sessions, sessionId, activeId);
+        sweepGrants(sessions);
+        if (activeId) touchGrant(sessions, sessionId, activeId);
+        try {
+          if (bridgeUrl) {
+            const health = await fetch(new URL("/v1/health", bridgeUrl), {
+              headers: { Authorization: `Bearer ${bridgeToken}` },
+              signal: exec.signal
+            });
+            const capabilities = health.ok ? await health.json() : {};
+            if (capabilities.toolSchemaVersion !== CANVAS_TOOL_SCHEMA_VERSION) {
+              throw new Error("Canvas Bridge is incompatible. Stop the owned service with Stop-RivuletCanvas.cmd, run Install-RivuletCanvas.cmd again, then reopen DSH.");
             }
+            const response = await fetch(new URL("/v1/tools", bridgeUrl), {
+              method: "POST",
+              signal: exec.signal,
+              headers: { Authorization: `Bearer ${bridgeToken}`, "Content-Type": "application/json" },
+              body: JSON.stringify({ name: tool.name, args, sessionId })
+            });
+            if (!response.ok) throw new Error(`Canvas bridge HTTP ${response.status}`);
+            const result2 = await response.json();
+            if (result2.ok && result2.data && ["canvas_create", "canvas_create_intent", "canvas_import"].includes(tool.name) && typeof result2.data.id === "string") grantCreated(sessionId, result2.data.id);
+            if (result2.ok && result2.data) result2.data.storageMode = "shared";
+            if (result2.ok && result2.data && typeof result2.data.id === "string") {
+              const base = process.env.RCP_STANDALONE_URL ?? "http://127.0.0.1:4318/";
+              result2.data.workspaceUrl = workspaceUrl(base, result2.data.id);
+              result2.data.artifact = {
+                kind: "rivulet.canvas",
+                protocolVersion: "0.1.0",
+                documentId: result2.data.id,
+                revision: result2.data.revision ?? 0,
+                title: result2.data.title ?? "Canvas",
+                presentation: result2.data.presentation ?? "workspace",
+                workspaceUrl: result2.data.workspaceUrl,
+                summary: String(result2.data.title ?? "Canvas")
+              };
+              result2.data = completeInlineCanvasWorkflow(tool.name, result2.data, exec, continueAfterCreate, finishTurn);
+            }
+            if (result2.ok && result2.data) attachCapability(result2.data, sessionId, allowed, requestedId);
+            return JSON.parse(JSON.stringify(result2));
+          }
+          let toolCtx = contexts.get(sessionId);
+          if (!toolCtx) {
+            toolCtx = createToolContext(engine, sessionId, (docId) => {
+              const allow = sessions.get(sessionId);
+              return Boolean(allow == null ? void 0 : allow.has(docId));
+            });
+            contexts.set(sessionId, toolCtx);
+          }
+          const result = await callCanvasTool(tool.name, args, toolCtx);
+          if (result.ok && result.data && typeof result.data === "object" && "id" in result.data && ["canvas_create", "canvas_create_intent", "canvas_import"].includes(tool.name)) grantCreated(sessionId, String(result.data.id));
+          if (result.ok) {
+            if (tool.name === "canvas_patch" && result.data && typeof result.data === "object" && result.data.status === "committed" && typeof args.id === "string") persistDocument(engine, args.id);
+            if (["canvas_create", "canvas_create_intent", "canvas_import"].includes(tool.name) && result.data && typeof result.data === "object" && "id" in result.data) persistDocument(engine, String(result.data.id));
+          }
+          if (result.ok && result.data && typeof result.data === "object" && "id" in result.data) {
+            const data = result.data;
+            if (typeof data.id === "string") {
+              data.storageMode = "offline";
+              data.artifact = {
+                kind: "rivulet.canvas",
+                protocolVersion: "0.1.0",
+                documentId: data.id,
+                revision: data.revision ?? 0,
+                title: data.title ?? "Canvas",
+                presentation: data.presentation ?? "workspace",
+                summary: String(data.title ?? "Canvas")
+              };
+              if (data.presentation === "inline") {
+                delete data.exportHint;
+                result.data = completeInlineCanvasWorkflow(tool.name, data, exec, continueAfterCreate, finishTurn);
+              } else if (["canvas_create", "canvas_create_intent"].includes(tool.name)) {
+                data.exportHint = "Export only when the user asks to share or move this canvas to a shared workspace.";
+              }
+              attachCapability(result.data, sessionId, allowed, requestedId);
+            }
+          }
+          if (result.ok && result.data && typeof result.data === "object" && typeof requestedId === "string") {
             attachCapability(result.data, sessionId, allowed, requestedId);
           }
+          return JSON.parse(JSON.stringify(result));
+        } finally {
+          endGrantUse(sessions, sessionId, activeId);
         }
-        if (result.ok && result.data && typeof result.data === "object" && typeof requestedId === "string") {
-          attachCapability(result.data, sessionId, allowed, requestedId);
-        }
-        return JSON.parse(JSON.stringify(result));
       }
     });
     disposers.push(disposer);
   }
-  console.info(`[rivulet-canvas] v${release.version} registered ${CANVAS_TOOLS.length} RCP tools (${bridgeUrl ? "shared bridge" : `store: ${storeDir}`})`);
+  console.info(`[rivulet-canvas] v${release.version} registered ${CANVAS_TOOLS.length} RCP tools (${bridgeUrl ? "shared bridge" : "local store"})`);
   return () => {
     for (const d of disposers) d();
   };

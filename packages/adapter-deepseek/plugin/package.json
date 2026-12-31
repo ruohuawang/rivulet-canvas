@@ -1,6 +1,6 @@
 {
   "name": "rivulet-canvas-dsh-plugin",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "type": "module",
   "main": "./deepseek-canvas.mjs",
   "exports": {
@@ -9,6 +9,17 @@
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json"
   },
+  "engines": {
+    "dsh": ">=0.3.0-rc.5"
+  },
+  "files": [
+    "deepseek-canvas.mjs",
+    "client.js",
+    "elk.bundled-*.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "package.json"
+  ],
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"

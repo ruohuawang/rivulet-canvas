@@ -4,7 +4,7 @@
 
 Rivulet Canvas 是一个本地运行的交互画布。你可以在 DeepSeek Harness 的对话中生成图表、流程图和参数实验，拖动控件观察结果，也可以打开独立画布继续查看和编辑。
 
-**1.0.7 更新：** 创建画布后默认继续正常回答。内嵌控件提交会检查范围、步长、枚举和计算变量权限，并使用会话与文档绑定的访问凭据。画布继续显示在回合末尾，避免随 DSH 工作详情折叠。详见 [DSH 集成说明](docs/DSH-1.0.7.md)。
+**1.0.8 更新：** 创建画布后默认继续正常回答。内嵌控件提交会检查范围、步长、枚举和计算变量权限，并使用绑定 DSH SessionId 与文档 ID 的短期访问凭据（凭据不来自宿主背书的会话身份，见 [DSH 集成说明](docs/DSH-1.0.8.md)）。画布显示在 DSH 回合末尾，避免随工作详情折叠；重复安装不会产生重复插件注册，并可使用回滚脚本恢复已保留的旧版本。
 
 ## 快速安装 · DSH 插件页面
 
@@ -16,9 +16,17 @@ Rivulet Canvas 是一个本地运行的交互画布。你可以在 DeepSeek Harn
 https://github.com/ruohuawang/rivulet-canvas.git#path:/packages/adapter-deepseek/plugin
 ```
 
-地址中的 `path:` 指向仓库内的 DSH 插件目录。请保留整个地址。安装需要能够访问 GitHub。
+地址中的 `path:` 指向仓库内的 DSH 插件目录。请保留整个地址。安装需要能够访问 GitHub，以及 DSH 可用的 pnpm。
 
-直接安装插件可在 DSH 中使用画布工具和内嵌画布。GitHub 地址已通过 DSH 桌面版插件页面完成安装验证。需要独立工作区链接及共享后台服务时，请使用下方 Windows 完整安装流程。
+也可以在 PowerShell 中用官方插件命令安装同一 Git 地址（`<name>` 为目标 profile，通常为 `web`）：
+
+```powershell
+dsh plugin --profile <name> add "https://github.com/ruohuawang/rivulet-canvas.git#path:/packages/adapter-deepseek/plugin"
+```
+
+若 pnpm 阻止 Git 插件的 `prepare` 构建脚本，按 DSH 输出的提示将精确键名加入该 profile 的 `pnpm-workspace.yaml` 的 `allowBuilds`，然后重新执行上面的命令。若提示版本不兼容，请按 DSH 输出的 `allow-version` 命令确认风险后重试。
+
+直接安装插件可在 DSH 中使用画布工具和回合末尾的内嵌画布。需要独立工作区链接及共享后台服务时，请使用下方 Windows 完整安装流程。
 
 ## 在 DSH 回答中直接使用画布
 
@@ -58,18 +66,30 @@ https://github.com/ruohuawang/rivulet-canvas.git#path:/packages/adapter-deepseek
 
 ## Windows 安装
 
-1. 准备 Node.js 20.19 或更高版本和 DeepSeek Harness。打开 PowerShell，分别运行 `node --version`、`npm --version` 和 `dsh --version`，确认命令可用。
-2. 打开 [Verify canvas 构建列表](https://github.com/ruohuawang/rivulet-canvas/actions/workflows/verify.yml)，选择最近一次成功的运行。在 Artifacts 下载 `rivulet-canvas-v1.0.7`。
-3. 将下载的 ZIP 全部解压到固定目录。找到 `Install-RivuletCanvas.cmd` 和 `README-安装使用.md`。请保留发行目录里的全部文件。
-4. 关闭旧的 DSH Web 窗口，双击 `Install-RivuletCanvas.cmd` 安装插件。安装完成后运行 `Open-Host-RivuletCanvas.cmd`，打开加载画布插件的 DSH Web。
+1. 准备 Node.js 20.19 或更高版本、pnpm 和 DeepSeek Harness 0.3.0-rc.5 或更高版本。打开 PowerShell，分别运行 `node --version`、`npm --version` 和 `dsh --version`，确认命令可用。
+2. 打开 [Verify canvas 构建列表](https://github.com/ruohuawang/rivulet-canvas/actions/workflows/verify.yml)，选择最近一次成功的运行。在 Artifacts 下载 `rivulet-canvas-v1.0.8`（文件 `rivulet-canvas-v1.0.8.zip`）。
+3. 将 ZIP **全部直接解压**到固定目录：这是扁平 ZIP，`Install-RivuletCanvas.cmd`、cli.mjs、`plugin/`、`skills/` 都在根目录，不要再套一层 `rivulet-canvas/` 子目录。找到 `Install-RivuletCanvas.cmd` 和 `README-安装使用.md`，保留发行目录里的全部文件。
+4. 关闭旧的 DSH Web 窗口，双击 `Install-RivuletCanvas.cmd` 安装插件。安装器通过 `dsh plugin --profile web add <tarball>` 注册打包后的 `plugin/`，并启动本地服务。安装完成后运行 `Open-Host-RivuletCanvas.cmd`，打开加载画布插件的 DSH Web。
 
-如果安装窗口很快关闭，可以在解压目录打开 PowerShell，运行 `node .\install.mjs .` 查看错误。更多说明见 [安装使用指南](docs/安装使用.md)。
+也可以在解压目录手动执行插件命令（`<name>` 通常为 `web`）：
+
+```powershell
+dsh plugin --profile <name> add "$PWD\plugin"
+```
+
+如果安装窗口很快关闭，可以在解压目录打开 PowerShell，运行 `node .\install.mjs .` 查看完整错误输出（包括 pnpm 缺失和 `allow-version` 处理建议）。更多说明见 [安装使用指南](docs/安装使用.md)。
 
 ### 确认插件和版本
 
 在 PowerShell 运行 `dsh plugin --profile web list`，查找 `rivulet-canvas-dsh-plugin`。插件安装在 DSH 的 Web 配置中。安装后重新启动 DSH Web，在「插件」的已安装列表中搜索 `Rivulet Canvas`。新版插件名称会带有版本号，独立画布首页也会显示版本。若仍看到旧名称，请检查是否重新安装了更新后的发行包，并确认启动的是 `web` 配置。
 
 源码中的产品版本由 [release.json](release.json) 维护。构建时会将版本写入插件元数据、命令行和画布界面。文档协议版本和画布修订号各自独立。
+
+### 重复安装、卸载与回滚
+
+- **重复安装：** 再次运行 `Install-RivuletCanvas.cmd` 是幂等的。相同版本的包不会重复注册，也不会覆盖你在 profile 中的其他配置；升级时旧版 tarball 会保留为恢复点，未引用的旧摘要包会被安全清理。
+- **卸载：** 运行 `Uninstall-RivuletCanvas.cmd`（或 `node uninstall.mjs [cli.mjs]`），等价于执行 `dsh plugin --profile web remove rivulet-canvas-dsh-plugin` 并停止本地服务。已有画布数据与保留的恢复点不会被删除。
+- **回滚：** 运行 `Rollback-RivuletCanvas.cmd` 恢复上一个保留的版本；可用 `Rollback-RivuletCanvas.cmd --list` 查看恢复点，或用 `--version <版本>` 指定版本。该脚本通过 `dsh plugin --profile <name> add <tarball>` 恢复，无需手动拼装嵌套 ZIP。亦可直接运行 `dsh plugin --profile <name> add "$env:USERPROFILE\.rivulet-canvas\packages\rivulet-canvas-<digest>.tgz"`。
 
 ## 在对话里使用
 

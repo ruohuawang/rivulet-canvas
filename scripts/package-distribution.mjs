@@ -2,7 +2,7 @@
 /**
  * Packages dist/rivulet-canvas/ into a portable, credential-free ZIP.
  * Usage: corepack pnpm build:distribution && corepack pnpm package:distribution
- * Output: dist/rivulet-canvas-v1.0.2.zip (gitignored; not committed to the source tree).
+ * Output: dist/rivulet-canvas-v<version>.zip (gitignored; not committed to the source tree).
  */
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -16,13 +16,25 @@ const out = path.resolve(root, process.env.RCP_ZIP_OUT ?? path.join('dist', `riv
 const prefix = '';
 const required = [
   'Install-RivuletCanvas.cmd',
+  'Uninstall-RivuletCanvas.cmd',
+  'Rollback-RivuletCanvas.cmd',
   'Open-Host-RivuletCanvas.cmd',
+  'Start-RivuletCanvas.cmd',
+  'Stop-RivuletCanvas.cmd',
+  'install.mjs',
+  'uninstall.mjs',
+  'host-command.mjs',
+  'launch-host.mjs',
+  'launch-overlay.mjs',
+  'install-overlay.mjs',
   'README-安装使用.md',
+  'package.json',
   'plugin/deepseek-canvas.mjs',
   'plugin/client.js',
   'plugin/package.json',
   'plugin/locale/en.json',
   'plugin/locale/zh.json',
+  'plugin/locale/zh-cn.json',
   'plugin/cordis.patch.yml',
   'cli.mjs',
   'bridge.mjs',
@@ -31,6 +43,8 @@ const required = [
   'workspace/index.html',
   'skills/rivulet-canvas/SKILL.md',
   'skills/rivulet-canvas/scripts/canvas.mjs',
+  'skills/rivulet-canvas/references/quickstart.md',
+  'skills/rivulet-canvas/assets/architecture.json',
   'docs/USER_QUICKSTART.md',
   'docs/README.en.md',
 ];
@@ -57,9 +71,22 @@ const manifest = path.join(source, 'SHA256SUMS.txt');
 await writeFile(manifest, checksums.join('\n') + '\n');
 all.push(manifest);
 const present = new Set(all.map(file => path.relative(source, file).split(path.sep).join('/')));
-for (const file of required) {
+const fullRequired = [...required];
+const elkChunks = [...present].filter(rel => /^plugin\/elk\.bundled-.*\.js$/.test(rel));
+if (elkChunks.length === 0) fullRequired.push('plugin/elk.bundled-*.js');
+for (const dir of ['skills/rivulet-canvas/references', 'skills/rivulet-canvas/assets']) {
+  for (const rel of present) if (rel.startsWith(dir + '/')) fullRequired.push(rel);
+}
+for (const file of fullRequired) {
   if (!present.has(file)) throw new Error(`Distribution incomplete, missing ${file}; run build:distribution first.`);
 }
+const pluginManifest = JSON.parse(await readFile(path.join(source, 'plugin', 'package.json'), 'utf8'));
+if (pluginManifest.version !== version) throw new Error(`Plugin version ${pluginManifest.version} != release.json ${version}; run build:plugin and build:distribution.`);
+// Flat ZIP layout: launchers and plugin/ skill/ live at the archive root, never inside a wrapper folder.
+if (!present.has('Install-RivuletCanvas.cmd') || !present.has('plugin/package.json') || !present.has('skills/rivulet-canvas/SKILL.md')) {
+  throw new Error('Distribution is not a flat archive at the ZIP root');
+}
+if ([...present].some(rel => rel.endsWith('.zip'))) throw new Error('Refusing to package nested ZIP');
 
 const entries = {};
 for (const abs of all) {

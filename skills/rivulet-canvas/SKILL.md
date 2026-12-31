@@ -1,26 +1,39 @@
 ---
 name: rivulet-canvas
-description: Create, edit and inspect interactive Rivulet Canvas documents directly from the user's current request. Generate a new intent for each new canvas.
+description: Create, edit and inspect interactive Rivulet Canvas documents from the user's current request. Use when the user asks for a diagram, flowchart, chart, interactive control or parameter experiment, mathematical or conceptual diagram, or to view/edit/export an existing canvas. Generate a new intent for each new canvas.
 ---
 
 # Rivulet Canvas
 
-## Native tool workflow
+## When to use
 
-Use intent.drawing for semantic diagrams. Choose mapping for a plane mapped to a curved surface, or weighted_flow for an interactive softmax flow. Supply the labels and explanations in the user’s language. The compiler generates the layout, geometry, sliders and live weights. Keep the formula in drawing.formula as LaTeX. Do not add views or coordinates to a drawing. Inline creation normally allows a regular response. Use finishTurn only when explicitly ending the turn. Use continueAfterCreate for requested follow-up work and never combine both flags.
+- The user asks for an interactive diagram, flowchart, chart, dashboard, parameter experiment, or visual explanation that can be adjusted with sliders/controls.
+- The user asks to inspect, edit, annotate, export, or import an existing Rivulet Canvas document.
+- Do not use for plain text answers, ordinary code, or static images that do not need an interactive canvas.
 
-For a new canvas, construct the complete intent from the user's description and call canvas_create_intent once. Set presentation to inline when the user wants the canvas in the conversation. Include the requested labels, controls, computations and views in that first call. Never make a test or placeholder canvas and rename it later. Label assumptions clearly when data is missing.
+## Harness capability matrix
 
-Generate the intent directly from the user's request. Do not look for local example documents, drafts, recipes or source files. Do not read guessed file paths or run shell commands to discover a template. In particular, do not create or read .build inspection files to discover tool schemas. Use the tool schema provided by the host. If the native tool is unavailable, report that once and use the host fallback below. If validation fails, repair only the reported fields and retry once. After a successful inline result, the canvas is already rendered. Respond normally to the user and summarize the result as appropriate. Do not call canvas_read, canvas_export, canvas_patch, shell or file tools, open a browser, take screenshots or inspect the host UI after successful inline creation unless the user explicitly requests another action.
+Check the tools actually exposed by the current host before promising rendering. **Not all Harnesses natively render interactive canvases.**
 
-Use version 1 of the intent DSL. Supply a title, layout and the nodes and edges for diagrams. For interactive dashboards supply controls, compute and views with unique IDs and references to those IDs. The compiler handles layout. If validation fails, repair the reported paths using the diagnostics and retry once.
+| Host capability | Available path | Rendering and interaction limits |
+|---|---|---|
+| **DSH native plugin tools** (`canvas_create_intent`, `canvas_read`, `canvas_patch`, ...) | Generate the intent and call the native tool directly; no shell required. | **Turn-tail rendering ONLY.** The canvas card appears at the end of the DSH turn as a reply tail, never as interleaved messages mid-conversation; DSH may fold tool work details into completed work. Controls work inside that card, and "独立画布" opens the standalone workspace. |
+| **CLI / MCP stdio + local workspace** (`node cli.mjs ...`, `mcp.mjs`) | Generate the intent and pass it to `create-intent` via stdin/file, or call the MCP tool. Start the local service and open `workspaceUrl` in a browser. | Full workspace editing, Ghost Edit review, export/import, and interactive controls **in the local browser workspace**. There is no automatic in-chat canvas rendering; the host must open or link the workspace URL. Token entry is manual. |
+| **Shell-less / manual-import Harness** (text-only host with neither native tools nor CLI/MCP) | Provide the complete intent YAML (or portable Markdown / `RCPCTX1:` context token) as text for the user or another host to import. | **No native rendering and no live interactive controls.** Import into the DSH plugin or local workspace to view and adjust the canvas. |
 
-For edits to an existing canvas, read the shared document and propose a patch against its current revision. Respect preview and approval requirements. Never replace an existing document to apply an edit.
+## Core workflow
 
-## Hosts without native tools
+1. Identify the host's capability in the matrix above and state the rendering path accurately. Never claim native interactive rendering for a host that only supports CLI/MCP or text.
+2. Generate a complete, new intent directly from the user's request in one pass. Set `presentation: inline` when the user wants the canvas in a DSH conversation. Include all requested labels, controls, computations and views in the first call. Never create a test or placeholder canvas and rename it later. Label assumptions clearly when data is missing.
+3. With native tools, call `canvas_create_intent` once; use `finishTurn` only when explicitly ending the turn and `continueAfterCreate` only for requested follow-up work, never both. After a successful inline result the canvas is already rendered at the turn tail: respond normally and summarize, without calling `canvas_read`, `canvas_export`, `canvas_patch`, shell or file tools, opening a browser, or taking screenshots unless the user explicitly asks for another action.
+4. With CLI/MCP, pass the intent to `create-intent` (stdin or a file you explicitly create) or the MCP tool, then surface the returned `workspaceUrl` if the user needs to open the workspace. Never assume a file already exists.
+5. For edits to an existing canvas, read the shared document and propose a patch against its current revision. Respect preview and approval requirements; never replace an existing document to apply an edit.
+6. If validation fails, repair only the reported fields/paths using the tool diagnostics and retry once. Do not discover schemas by reading local example documents, drafts, `.build` inspection files, or guessed file paths; use the schema provided by the host.
+7. For intent DSL and schema details, consult `references/quickstart.md`, `references/flow.md`, `references/dynamic.md`, `references/protocol.md`, `references/api.md`, and `references/advanced.md` only when a reference is needed; do not load example assets to invent a template.
 
-If the host provides the Canvas CLI, generate the intent from the request and pass it to create-intent through stdin or a file you explicitly create. If no CLI is available, provide the intent as text for manual import. Never assume a file already exists.
+## Security rules
 
-## Safety
-
-Never expose bridge tokens. Do not guess workspace URLs or echo raw tool results. Do not automatically accept proposed edits. Expressions use the supported deterministic evaluator and cannot run arbitrary code.
+- Never expose bridge tokens, guess workspace URLs, or echo raw tool results. Token entry is always manual; never place a token in a URL, log, or CLI argument.
+- Never automatically accept proposed Ghost Edits; the user reviews and approves them in the workspace.
+- Expressions use the supported deterministic evaluator and cannot run arbitrary code. Do not invent arbitrary JS or unregistered component types.
+- Portable share links contain a canvas snapshot; warn the user to review the content before sharing.

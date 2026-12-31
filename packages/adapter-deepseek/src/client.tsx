@@ -9,8 +9,14 @@ async function request(action: string, id: string, extra: Record<string, unknown
   const response = await fetch('/api/rivulet-canvas', { method: 'POST', signal,
     headers: { 'Content-Type': 'application/json', 'X-Rivulet-Canvas': '1', 'X-Rivulet-Capability': accessKey ?? '' },
     body: JSON.stringify({ action, id, ...extra }) });
-  if (!response.ok) throw new Error('Canvas request failed');
+  if (!response.ok) {
+    if (response.status === 403) throw new Error('Canvas access expired or was revoked. Recreate the canvas or open a fresh link to issue a new access key.');
+    throw new Error('Canvas request failed');
+  }
   return response.json();
+}
+function friendlyError(error: unknown): string {
+  return error instanceof Error ? error.message : 'Canvas request failed';
 }
 function parseResult(block: any): any {
   for (const part of block?.content ?? []) {
@@ -19,6 +25,23 @@ function parseResult(block: any): any {
     }
   }
   return null;
+}
+function parseArgsRaw(block: any): Record<string, unknown> {
+  try {
+    const parsed = JSON.parse(block?.call?.argsRaw ?? '{}');
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch { return {}; }
+}
+/** Redact the transport capability from user-visible raw tool JSON; canvasReferences still uses the real value. */
+export function redactAccessKey(value: any): any {
+  if (typeof value === 'string') return value.replace(/("accessKey"\s*:\s*)"(?:[^"\\]|\\.)*"/g, '$1"[REDACTED]"');
+  if (Array.isArray(value)) return value.map(redactAccessKey);
+  if (value && typeof value === 'object') {
+    const out: Record<string, any> = {};
+    for (const [key, entry] of Object.entries(value)) out[key] = key === 'accessKey' ? '[REDACTED]' : redactAccessKey(entry);
+    return out;
+  }
+  return value;
 }
 function safeWorkspaceUrl(data: any, id: string): string | undefined {
   try {
@@ -93,7 +116,7 @@ function CanvasCard({ id, sessionId, workspaceUrl, accessKey }: CanvasReference)
     firstPaintRecorded.current = false;
     const epoch = ++generation.current;
     const abort = new AbortController();
-    void refresh(abort.signal).catch(e => { if (!abort.signal.aborted && generation.current === epoch) setError(String(e)); });
+    void refresh(abort.signal).catch(e => { if (!abort.signal.aborted && generation.current === epoch) setError(friendlyError(e)); });
     const timer = setInterval(() => { if (!busy.current) void refresh(abort.signal).catch(() => {}); }, 5000);
     return () => {
       active.current = false; generation.current++; abort.abort(); clearInterval(timer);
@@ -126,7 +149,7 @@ function CanvasCard({ id, sessionId, workspaceUrl, accessKey }: CanvasReference)
         if (!active.current || epoch !== generation.current) return false;
         if (result.status !== 'committed') throw new Error('Revision changed. Reload and retry.');
         setError(''); await refresh(); return true;
-      } catch (e) { if (active.current && epoch === generation.current) { setError(String(e)); await refresh().catch(() => {}); } return false; }
+      } catch (e) { if (active.current && epoch === generation.current) { setError(friendlyError(e)); await refresh().catch(() => {}); } return false; }
       finally { if (epoch === generation.current) busy.current = false; }
     });
     queue.current = task.catch(() => false);
@@ -138,7 +161,7 @@ function CanvasCard({ id, sessionId, workspaceUrl, accessKey }: CanvasReference)
       if (!active.current || epoch !== generation.current) return false;
       busy.current = true;
       try { const result = await call('undo'); if (result.status !== 'committed') throw new Error('Undo was not committed'); if (!active.current || epoch !== generation.current) return false; await refresh(); if (epoch !== generation.current) return false; setError(''); return true; }
-      catch (e) { if (active.current && epoch === generation.current) setError(String(e)); return false; }
+      catch (e) { if (active.current && epoch === generation.current) setError(friendlyError(e)); return false; }
       finally { if (epoch === generation.current) busy.current = false; }
     });
     queue.current = task;
@@ -169,16 +192,16 @@ function ToolView({ phase, block, sessionId }: any) {
     {workspaceUrl ? <CanvasAction icon="external" href={workspaceUrl}>独立画布</CanvasAction> : <span>Rivulet Canvas · {data.artifact.title ?? id}</span>}
     <span>已添加到对话</span>
   </div>;
-  if (data?.status === 'pending' && data.previewId) return <GhostView id={data.id ?? JSON.parse(block.call?.argsRaw ?? '{}').id} previewId={data.previewId} sessionId={String(sessionId)} accessKey={data.artifact?.accessKey} />;
+  if (data?.status === 'pending' && data.previewId) return <GhostView id={data.id ?? String(parseArgsRaw(block).id ?? '')} previewId={data.previewId} sessionId={String(sessionId)} accessKey={data.artifact?.accessKey} />;
   return <details><summary>调用了 {block?.call?.name ?? 'Rivulet Canvas'}</summary>
-    <pre style={{ whiteSpace: 'pre-wrap', overflow: 'auto', maxHeight: 320 }}>{JSON.stringify(result ?? block.content, null, 2)}</pre>
+    <pre style={{ whiteSpace: 'pre-wrap', overflow: 'auto', maxHeight: 320 }}>{JSON.stringify(redactAccessKey(result ?? block.content), null, 2)}</pre>
   </details>;
 }
 function GhostView({ id, previewId, sessionId, accessKey }: { id: string; previewId: string; sessionId: string; accessKey?: string }) {
   const [status, setStatus] = useState('待审核');
   async function decide(action: string) {
     try { const result = await request(action, id, { previewId, session: sessionId }, undefined, accessKey); setStatus(result.status ?? (result.rejected ? '已拒绝' : '已处理')); }
-    catch (e) { setStatus(String(e)); }
+    catch (e) { setStatus(friendlyError(e)); }
   }
   return <div className="rc-action-row"><CanvasActionStyles />Ghost Edit · {status} <CanvasAction icon="check" onClick={() => void decide('accept')}>接受</CanvasAction> <CanvasAction icon="close" onClick={() => void decide('reject')}>拒绝</CanvasAction></div>;
 }

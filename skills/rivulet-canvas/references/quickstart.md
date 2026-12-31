@@ -2,7 +2,7 @@
 
 ## 1. Build or obtain the distribution
 
-- Downloadable ZIP: in the private repository's Actions run page, open **Artifacts → `rivulet-canvas-v0.7.0`** and download `rivulet-canvas-v0.7.0.zip` (contains `rivulet-canvas/`). Requires repository access.
+- Downloadable ZIP: in the Actions run page, open **Artifacts → `rivulet-canvas-v1.0.8`** and download `rivulet-canvas-v1.0.8.zip`. The archive is flat: `cli.mjs`, `plugin/`, `skills/`, and `Install-RivuletCanvas.cmd` are at the ZIP root with no nested `rivulet-canvas/` wrapper; extract it directly into your target directory.
 - Reproducible local build (Node.js >= 20.19, pnpm 12.30.1):
 
 ```bash
@@ -11,7 +11,7 @@ corepack pnpm build:distribution
 corepack pnpm package:distribution
 ```
 
-The runnable bundle is `dist/rivulet-canvas/` and the ZIP is `dist/rivulet-canvas-v0.7.0.zip` (gitignored). Copy or unzip the bundle to a stable local path such as `C:\Tools\rivulet-canvas\` or `~/Applications/rivulet-canvas/`. No bash or PowerShell-specific syntax is required; all launchers use `node`.
+The runnable bundle is `dist/rivulet-canvas/` and the flat ZIP is `dist/rivulet-canvas-v1.0.8.zip` (gitignored). Unzip all files directly into a stable local path such as `C:\Tools\rivulet-canvas\` or `~/Applications/rivulet-canvas/`; do not create an extra nested folder. No bash or PowerShell-specific syntax is required; all launchers use `node`.
 
 ## 2. Install the Skill and configure CLI discovery
 

@@ -6,6 +6,8 @@ dist/
 test-results/
 playwright-report/
 .probe/
+docs/performance-minimap.json
+docs/screenshots/
 coverage/
 *.tsbuildinfo
 .DS_Store

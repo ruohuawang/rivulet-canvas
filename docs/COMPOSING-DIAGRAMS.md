@@ -1,6 +1,6 @@
 # Composing diagrams in a conversation
 
-Rivulet Canvas 1.0.7 accepts ordered `views` or a semantic `drawing` in a version 1 intent. Use
+Rivulet Canvas 1.0.8 accepts ordered `views` or a semantic `drawing` in a version 1 intent. Use
 `presentation: "inline"` on `canvas_create_intent` to show the result in the
 conversation. The independent workspace remains available when the shared
 bridge is running.

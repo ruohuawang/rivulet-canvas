@@ -1,9 +1,27 @@
 import { createServer } from 'node:http';
-import { appendFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
 import path from 'node:path';
 
+const eventsPath = path.resolve(process.env.RCP_DSH_PROBE_EVENTS_PATH
+  ?? process.env.RCP_DSH_PROBE_EVIDENCE_PATH
+  ?? (process.env.RCP_DSH_PROBE_DIR ? path.join(process.env.RCP_DSH_PROBE_DIR, 'probe-events.jsonl') : ''));
 const dir = process.env.RCP_DSH_PROBE_DIR;
-if (!dir) throw new Error('RCP_DSH_PROBE_DIR required');
+if (!eventsPath || !dir) throw new Error('RCP_DSH_PROBE_DIR or RCP_DSH_PROBE_EVENTS_PATH required');
+mkdirSync(path.dirname(eventsPath), { recursive: true });
+
+/** Only allow short, token-free outcome codes into the evidence log. */
+function toolOutcome(content) {
+  try {
+    const value = JSON.parse(typeof content === 'string' ? content : JSON.stringify(content));
+    if (value && typeof value === 'object') {
+      if (typeof value.error?.code === 'string' && /^[A-Za-z0-9_.-]{1,64}$/.test(value.error.code)) return 'error:' + value.error.code;
+      if (typeof value.ok === 'boolean') return value.ok;
+    }
+  } catch { /* non-JSON tool content */ }
+  return 'other';
+}
+
 createServer(async (req, res) => {
   let text = '';
   for await (const chunk of req) text += chunk;
@@ -13,13 +31,17 @@ createServer(async (req, res) => {
   const lastUser = messages.findLastIndex(m => m.role === 'user' && JSON.stringify(m.content).includes('RCP_MIXED'));
   const count = messages.slice(lastUser + 1).filter(m => m.role === 'tool').length;
   const available = (body.tools ?? []).some(t => t.function?.name === 'canvas_create_intent');
-  appendFileSync(path.join(dir, 'probe-events.jsonl'), JSON.stringify({
-    count, available, roles: messages.map(m => m.role),
-    toolErrors: messages.filter(m => m.role === 'tool').map(m => {
-      try { const v = JSON.parse(typeof m.content === 'string' ? m.content : JSON.stringify(m.content)); return v.error?.code ?? v.ok ?? 'other'; }
-      catch { return 'unparsed'; }
-    }),
-  }) + '\n');
+  const roles = messages.map(m => m.role);
+  const event = {
+    count,
+    available,
+    roles,
+    toolErrors: messages.filter(m => m.role === 'tool').map(m => toolOutcome(m.content)),
+  };
+  appendFileSync(eventsPath, JSON.stringify(event) + '\n');
+  assert.ok(existsSync(eventsPath), 'probe-events.jsonl must exist');
+  if (count > 0) assert.ok(roles.includes('tool'), 'probe-events.jsonl must record tool calls');
+
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
   const emit = delta => res.write('data: ' + JSON.stringify({
     id: 'chatcmpl-rcp', object: 'chat.completion.chunk', created: Math.floor(Date.now() / 1000),

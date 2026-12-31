@@ -31,8 +31,68 @@ jobs:
       - run: node scripts/verify-distribution-archive.mjs
       - uses: actions/upload-artifact@v4
         with:
-          name: rivulet-canvas-v1.0.7
-          path: dist/rivulet-canvas/
-          include-hidden-files: true
+          name: rivulet-canvas-v1.0.8
+          path: dist/rivulet-canvas-v1.0.8.zip
           if-no-files-found: error
 
+  dsh-host-probe:
+    runs-on: ubuntu-latest
+    env:
+      RCP_DSH_PROBE_LOG_DIR: ${{ runner.temp }}/dsh-probe-logs
+      RCP_DSH_PROBE_TIMEOUT_MS: '240000'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.4'
+      - run: corepack enable
+      - run: corepack pnpm install --frozen-lockfile
+      - name: Install or locate DSH CLI
+        id: dsh-cli
+        shell: bash
+        run: |
+          set -euo pipefail
+          if command -v dsh >/dev/null 2>&1; then
+            echo "DSH_CMD=$(command -v dsh)" >> "$GITHUB_ENV"
+            dsh --version
+          elif npm install -g @deepseek-ai/dsh@0.3.0-rc.5; then
+            echo "DSH_CMD=$(command -v dsh)" >> "$GITHUB_ENV"
+            dsh --version
+          else
+            {
+              echo "DSH_HOST_PROBE: NOT RUN"
+              echo ""
+              echo "Reason: DSH CLI (@deepseek-ai/dsh@0.3.0-rc.5) is unavailable and installation failed."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+      - run: corepack pnpm build:plugin
+      - run: corepack pnpm exec playwright install --with-deps chromium
+      - name: Run DSH host probe
+        id: probe
+        run: node scripts/probe-dsh-107.mjs
+        continue-on-error: true
+      - name: Report DSH host probe status
+        if: always()
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const file = path.join(process.env.RCP_DSH_PROBE_LOG_DIR, 'probe-result.json');
+          let result = null;
+          try { result = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
+          const status = result?.status ?? 'NOT RUN';
+          const reason = result?.reason ?? 'Probe did not produce evidence JSON; setup or DSH CLI installation failed.';
+          const lines = [`DSH_HOST_PROBE: ${status}`, '', `Reason: ${reason}`];
+          if (result?.logDir) lines.push('', `Logs: ${result.logDir}`);
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n');
+          if (status !== 'PASS') process.exit(1);
+          NODE
+      - name: Upload DSH host probe logs and evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dsh-host-probe-1.0.8
+          path: ${{ env.RCP_DSH_PROBE_LOG_DIR }}
+          if-no-files-found: warn

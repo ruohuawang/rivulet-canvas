@@ -22,6 +22,7 @@ async function freePort() {
   return port;
 }
 let old;
+let uninstallHome;
 try {
   const bridgePort = await freePort();
   let workspacePort; do { workspacePort = await freePort(); } while (workspacePort === bridgePort);
@@ -43,9 +44,23 @@ try {
   if (health.toolSchemaVersion !== 'canvas-intent-v4') throw new Error('New schema not advertised');
   run(['stop']);
   console.info('Owned legacy service upgraded to current tool schema');
+
+  // Uninstall argument validation: never fall through to an undefined CLI path.
+  uninstallHome = mkdtempSync(path.join(tmpdir(), 'rcp-uninstall-'));
+  const uninstallScript = path.resolve('dist/rivulet-canvas/uninstall.mjs');
+  const uninstallEnv = { ...process.env, HOME: uninstallHome, USERPROFILE: uninstallHome, DSH_HOME: path.join(uninstallHome, '.dsh') };
+  for (const [args, expected] of [
+    [['--unexpected', 'extra'], 'Usage:'],
+    [[path.join(uninstallHome, 'missing-cli.mjs')], 'Invalid CLI argument'],
+  ]) {
+    const bad = spawnSync(process.execPath, [uninstallScript, ...args], { env: uninstallEnv, encoding: 'utf8', timeout: 30000 });
+    if (bad.status === 0 || !bad.stderr.includes(expected)) throw new Error('Uninstall argument validation failed: ' + bad.stderr);
+  }
+  console.info('Uninstall argument validation passed');
 } finally {
   if (old && old.exitCode === null && !old.killed) { try { old.kill(); } catch { /* already stopped */ } }
   try { run(['stop']); } catch { /* no owned service remains */ }
+  if (uninstallHome) rmSync(uninstallHome, { recursive: true, force: true, maxRetries: 5, retryDelay: 250 });
   if (path.dirname(path.resolve(dir)) === path.resolve(tmpdir()) && path.basename(dir).startsWith('rcp-upgrade-'))
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 250 });
 }

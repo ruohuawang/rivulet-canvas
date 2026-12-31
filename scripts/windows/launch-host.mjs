@@ -8,8 +8,9 @@ import { resolveHostCommand, spawnHostCommand } from './host-command.mjs';
 try {
 const root = path.dirname(fileURLToPath(import.meta.url));
 const installed = path.join(os.homedir(), '.rivulet-canvas', 'installed.json');
-const savedPath = existsSync(installed) ? JSON.parse(readFileSync(installed, 'utf8')).dshPath : undefined;
-const dsh = resolveHostCommand('dsh', { savedPath });
+const info = existsSync(installed) ? JSON.parse(readFileSync(installed, 'utf8')) : null;
+const dsh = resolveHostCommand('dsh', { savedPath: info?.dshPath });
+const profile = info?.profile ?? process.env.RCP_DSH_PROFILE ?? 'web';
 // Avoid starting a second Web host on DSH's default port.
 const webPortBusy = await new Promise(resolve => {
   const socket = createConnection({ host: '127.0.0.1', port: 3080 });
@@ -25,11 +26,11 @@ const data = process.env.RCP_CLI_DATA_DIR ?? path.join(process.env.APPDATA ?? os
 const record = JSON.parse(readFileSync(path.join(data, 'service.json'), 'utf8'));
 const token = process.env.RCP_BRIDGE_TOKEN ?? readFileSync(path.join(process.env.RCP_BRIDGE_STORE_DIR ?? path.join(data, 'bridge-store'), 'token'), 'utf8').trim();
 if (token.length < 32 || !/^http:\/\/127\.0\.0\.1:\d+$/.test(record.bridgeUrl)) throw new Error('Invalid local service configuration');
-const child = spawnHostCommand(dsh, ['--profile', 'web'], { stdio: 'inherit',
+const child = spawnHostCommand(dsh, ['--profile', profile], { stdio: 'inherit',
   env: { ...process.env, RCP_BRIDGE_URL: record.bridgeUrl, RCP_BRIDGE_TOKEN: token, RCP_STANDALONE_URL: record.workspaceUrl } });
 child.on('error', e => { console.error(e.message); process.exitCode = 1; });
 child.on('exit', code => { process.exitCode = code ?? 1; });
 } catch (error) {
-  console.error('Launch failed:', error instanceof Error ? error.message.split('\n')[0] : String(error));
+  console.error('Launch failed:', error instanceof Error ? error.message : String(error));
   process.exitCode = 1;
 }

@@ -41,13 +41,15 @@ export function isWritableInlineValue(doc: RcpDocument, id: string, value: unkno
       if (!Array.isArray(options) || !options.includes(value as Json)) return false;
     } else if (node.type === 'control.slider' || node.type === 'control.knob') {
       if (typeof value !== 'number') return false;
-      const p = { ...node.props };
-      for (const key of ['min', 'max', 'step']) {
+      const limits: { min?: number; max?: number; step?: number } = {};
+      for (const key of ['min', 'max', 'step'] as const) {
         const ref = node.bindings[key];
-        if (ref) p[key] = doc.variables[ref]?.value ?? null;
+        const raw = ref ? doc.variables[ref]?.value : node.props[key];
+        if (raw === undefined) continue;
+        if (typeof raw !== 'number' || !Number.isFinite(raw)) return false;
+        limits[key] = raw;
       }
-      if (!inRange(value, typeof p.min === 'number' ? p.min : undefined,
-        typeof p.max === 'number' ? p.max : undefined, typeof p.step === 'number' ? p.step : undefined)) return false;
+      if (!inRange(value, limits.min, limits.max, limits.step)) return false;
     } else if (node.type === 'control.joystick2d' || node.type === 'control.point') {
       if (!Array.isArray(value) || value.some(v => typeof v !== 'number' || !inRange(v, -1, 1))) return false;
       if (node.type === 'control.joystick2d' && Math.hypot(Number(value[0]), Number(value[1])) > 1.0001) return false;

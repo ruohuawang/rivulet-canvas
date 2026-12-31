@@ -4,13 +4,14 @@
 
 Rivulet Canvas is a local interactive canvas for diagrams, charts, and parameter experiments. Create a canvas inside a DeepSeek Harness (DSH) conversation, adjust its controls in the reply, or open the standalone workspace to inspect and edit it.
 
-## What's new in 1.0.7
+## What's new in 1.0.8
 
 Inline creation now allows a normal assistant response. Control writes validate
 types, bounds, steps, options and computed variables, and require a
-session-and-document-bound capability. Cards remain at the turn tail because
-DSH can fold tool views with the completed work details. See the
-[DSH integration notes](docs/DSH-1.0.7.md). The product version is maintained
+session-and-document-bound capability. Cards stay at the DSH turn tail because
+DSH can fold tool views with the completed work details. Repeat installs are
+idempotent and a rollback script restores retained previous versions. See the
+[DSH integration notes](docs/DSH-1.0.8.md). The product version is maintained
 in [`release.json`](release.json); the document protocol version is independent.
 
 ## Quick install in DSH
@@ -23,18 +24,38 @@ in [`release.json`](release.json); the document protocol version is independent.
 https://github.com/ruohuawang/rivulet-canvas.git#path:/packages/adapter-deepseek/plugin
 ```
 
-Keep the `#path:` part: it points to the DSH plugin directory. This direct install provides canvas tools and inline canvases. The Windows distribution below also provides a standalone workspace and shared background service.
+Keep the `#path:` part: it points to the DSH plugin directory. Direct installation requires access to GitHub and pnpm available to DSH. The equivalent official CLI command is:
+
+```powershell
+dsh plugin --profile <name> add "https://github.com/ruohuawang/rivulet-canvas.git#path:/packages/adapter-deepseek/plugin"
+```
+
+Replace `<name>` with the target profile (usually `web`). If pnpm blocks the Git plugin's `prepare` build script, add the exact key DSH prints under `allowBuilds` in that profile's `pnpm-workspace.yaml` and re-run. If DSH reports a version incompatibility, run the `allow-version` command it prints to accept the risk, then retry.
+
+This direct install provides canvas tools and turn-tail inline canvases. The Windows distribution below also provides a standalone workspace and shared background service.
 
 For example, ask DSH: “Use Rivulet Canvas to create an interactive break-even chart for a coffee shop.” You can also request a flowchart, a mathematical diagram, or a parameterized experiment. The [`canvas_create_intent` guide](docs/COMPOSING-DIAGRAMS.md) describes ordered content blocks and semantic diagrams.
 
 ## Windows distribution
 
-1. Install Node.js 20.19 or newer and DeepSeek Harness. Check `node --version`, `npm --version`, and `dsh --version` in PowerShell.
-2. Open the [Verify canvas workflow](https://github.com/ruohuawang/rivulet-canvas/actions/workflows/verify.yml), choose a successful run, and download the `rivulet-canvas-v1.0.7` artifact.
-3. Extract the complete archive to a stable directory. Keep all included files together.
-4. Close any older DSH Web window and run `Install-RivuletCanvas.cmd`. Then run `Open-Host-RivuletCanvas.cmd` to open DSH Web with the canvas plugin.
+1. Install Node.js 20.19 or newer, pnpm, and DeepSeek Harness 0.3.0-rc.5 or newer. Check `node --version`, `npm --version`, and `dsh --version` in PowerShell.
+2. Open the [Verify canvas workflow](https://github.com/ruohuawang/rivulet-canvas/actions/workflows/verify.yml), choose a successful run, and download the `rivulet-canvas-v1.0.8` artifact (`rivulet-canvas-v1.0.8.zip`).
+3. Extract the **flat** archive directly into a stable directory: `Install-RivuletCanvas.cmd`, `cli.mjs`, `plugin/`, and `skills/` are at the ZIP root (no nested `rivulet-canvas/` folder). Keep all included files together.
+4. Close any older DSH Web window and run `Install-RivuletCanvas.cmd`. The installer packs `plugin/` and registers it with `dsh plugin --profile web add <tarball>`, then starts the local service. Run `Open-Host-RivuletCanvas.cmd` to open DSH Web with the canvas plugin.
+
+You can also register the extracted plugin manually:
+
+```powershell
+dsh plugin --profile <name> add "$PWD\plugin"
+```
 
 The installed plugin appears as `rivulet-canvas-dsh-plugin` in `dsh plugin --profile web list`. If DSH still shows an older version, reinstall the new distribution and restart the `web` profile. See the [Chinese installation guide](docs/安装使用.md) for troubleshooting details.
+
+### Repeat install, uninstall, and rollback
+
+- **Repeat install:** Running `Install-RivuletCanvas.cmd` again is idempotent: the same package is not registered twice, and your other profile settings are preserved. On upgrade, the previous tarball is retained as a restore point while unreferenced digest tarballs are cleaned up safely.
+- **Uninstall:** Run `Uninstall-RivuletCanvas.cmd` (or `node uninstall.mjs [cli.mjs]`), equivalent to `dsh plugin --profile web remove rivulet-canvas-dsh-plugin` plus stopping the local service. Documents and retained restore points are kept.
+- **Rollback:** Run `Rollback-RivuletCanvas.cmd` to restore the previous retained version; `--list` shows restore points and `--version <version>` selects one. It calls `dsh plugin --profile <name> add <tarball>` and never requires manually assembling a nested ZIP.
 
 ## Using a canvas
 

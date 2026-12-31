@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, copyFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
+import { resolveHostCommand, runHostCommand } from './host-command.mjs';
 
 // A user-owned overlay is passed to the official launcher on each boot.
 const root = path.resolve(process.argv[2] ?? '.');
@@ -9,7 +10,8 @@ const home = path.join(os.homedir(), '.rivulet-canvas');
 const overlay = path.join(home, 'deepseek.overlay.yml');
 const plugin = path.join(root, 'plugin', 'deepseek-canvas.mjs');
 if (!existsSync(plugin) || !existsSync(path.join(root, 'cli.mjs'))) throw new Error('Extract the complete distribution first');
-const version = execFileSync('dsh --version', { shell: true, encoding: 'utf8' }).trim();
+const dsh = resolveHostCommand('dsh');
+const version = runHostCommand(dsh, ['--version'], { encoding: 'utf8' }).trim();
 mkdirSync(home, { recursive: true });
 console.log('Host:', version, '\nConfiguration:', overlay, '\nPlugin:', plugin);
 if (existsSync(overlay)) copyFileSync(overlay, overlay + '.backup');
