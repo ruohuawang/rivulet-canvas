@@ -94,12 +94,12 @@ try {
   await page.goto(url, { waitUntil: 'domcontentloaded' });
   // A fresh DSH profile shows first-use modals that set appRoot.inert until
   // acknowledged; dismiss welcome notice and API-key onboarding in zh/en.
-  const dismiss = page.getByRole('button', { name: /^(继续|Continue|稍后配置|Configure later)$/ }).first();
-  for (let round = 0; round < 3; round++) {
-    await dismiss.waitFor({ state: 'visible', timeout: 3_000 }).catch(() => {});
-    if (!(await dismiss.isVisible().catch(() => false))) break;
-    await dismiss.click();
-    await dismiss.waitFor({ state: 'hidden', timeout: 10_000 }).catch(() => {});
+  const composer = page.locator('[data-composer-input][contenteditable="true"], [contenteditable="true"]').first();
+  for (let round = 0; round < 60; round++) {
+    if (await composer.isEditable().catch(() => false)) break;
+    const dismiss = page.getByText(/^(继续|Continue|稍后配置|Configure later)$/, { exact: true }).first();
+    if (await dismiss.isVisible().catch(() => false)) await dismiss.click({ timeout: 1500 }).catch(() => {});
+    await page.waitForTimeout(500);
   }
   // DSH's composer starts as an inert [data-composer-input] and becomes
   // contenteditable once a session is active; activate it if needed.

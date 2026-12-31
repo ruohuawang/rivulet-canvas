@@ -58,18 +58,56 @@ export function clearKeyCache(): void { cache = undefined; }
 const aclWarned = new Set<string>();
 export function applyAcl(target: string): { ok: boolean; detail: string } {
   if (process.platform !== 'win32') return { ok: true, detail: 'posix-mode-0600' };
-  const user = process.env.USERNAME || os.userInfo().username;
   try {
-    execFileSync('icacls', [target, '/inheritance:r', '/grant:r', `${user}:F`, 'SYSTEM:F'],
-      { stdio: ['ignore', 'pipe', 'pipe'], timeout: 15000 });
+    // Resolve identities to SIDs inside Windows. The target is passed through the
+    // environment so file names never become PowerShell code.
+    const script = `
+$ErrorActionPreference = 'Stop'
+$target = $env:RCP_ACL_TARGET
+$user = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+$system = [System.Security.Principal.SecurityIdentifier]::new('S-1-5-18')
+$isDir = [System.IO.Directory]::Exists($target)
+if ($isDir) { $acl = [System.IO.Directory]::GetAccessControl($target) }
+else { $acl = [System.IO.File]::GetAccessControl($target) }
+$acl.SetAccessRuleProtection($true, $false)
+$acl.SetOwner($user)
+foreach ($rule in @($acl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]))) {
+  [void]$acl.RemoveAccessRuleSpecific($rule)
+}
+$inherit = [System.Security.AccessControl.InheritanceFlags]::None
+if ($isDir) { $inherit = [System.Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit' }
+foreach ($sid in @($user, $system)) {
+  $rule = [System.Security.AccessControl.FileSystemAccessRule]::new($sid, 'FullControl', $inherit, 'None', 'Allow')
+  $acl.AddAccessRule($rule)
+}
+if ($isDir) {
+  [System.IO.Directory]::SetAccessControl($target, $acl)
+  $check = [System.IO.Directory]::GetAccessControl($target)
+} else {
+  [System.IO.File]::SetAccessControl($target, $acl)
+  $check = [System.IO.File]::GetAccessControl($target)
+}
+if (!$check.AreAccessRulesProtected) { throw 'ACL inheritance remains enabled' }
+$owner = $check.GetOwner([System.Security.Principal.SecurityIdentifier]).Value
+if ($owner -notin @($user.Value, $system.Value)) { throw 'Unexpected ACL owner' }
+$seen = @{}
+foreach ($rule in $check.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier])) {
+  $sid = $rule.IdentityReference.Value
+  if ($rule.IsInherited -or $sid -notin @($user.Value, $system.Value) -or $rule.AccessControlType -ne 'Allow') { throw 'Unexpected ACL entry' }
+  if (($rule.FileSystemRights -band [System.Security.AccessControl.FileSystemRights]::FullControl) -eq [System.Security.AccessControl.FileSystemRights]::FullControl) { $seen[$sid] = $true }
+}
+if (!$seen[$user.Value] -or !$seen[$system.Value]) { throw 'Required ACL entry missing' }
+`;
+    execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')],
+      { env: { ...process.env, RCP_ACL_TARGET: target }, stdio: ['ignore', 'pipe', 'pipe'], timeout: 15000 });
     aclWarned.delete(target);
-    return { ok: true, detail: `icacls restricted to ${user} and SYSTEM (inheritance removed)` };
+    return { ok: true, detail: 'Verified current-user and SYSTEM ACL entries' };
   } catch (e) {
-    const detail = `icacls failed: ${(e as Error).message}`;
+    const detail = `ACL repair or verification failed: ${String((e as { stderr?: Buffer }).stderr?.toString().slice(-500) || (e as Error).name)}`;
     // Explicit, non-fatal warning: the key is created with mode 0600, but the inherited Windows ACL was not replaced.
     if (!aclWarned.has(target)) {
       aclWarned.add(target);
-      console.warn(`[rivulet-canvas] WARNING: could not restrict the Windows ACL on ${target} (${detail}). The key file keeps its inherited permissions; run icacls manually or restrict the store directory.`);
+      console.warn(`[rivulet-canvas] WARNING: ${target}: ${detail}. In Windows Security, disable inheritance and grant only your user and SYSTEM full control. Check the owner and retry.`);
     }
     return { ok: false, detail };
   }
@@ -157,10 +195,10 @@ function loadKey(): { dir: string; record: KeyRecord } {
   const st = refuseSymlink(file);
   if (!st) {
     writeKeyFile(dir, randomBytes(KEY_BYTES), false);
-    applyAclOnce(file);
   }
   const current = lstatSync(file);
   if (current.isSymbolicLink() || !current.isFile()) throw new Error('Invalid canvas capability key file');
+  applyAclOnce(file);
   if (cache && cache.dir === dir && cache.dev === current.dev && cache.ino === current.ino
     && cache.mtimeMs === current.mtimeMs && cache.size === current.size) return { dir, record: cache.record };
   const record = readKey(dir, file);

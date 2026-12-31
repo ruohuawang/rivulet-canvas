@@ -5,6 +5,7 @@
   "type": "module",
   "exports": { ".": "./src/index.ts", "./client": "./src/client.ts" },
   "dependencies": {
+    "@rcp/intent": "workspace:*",
     "@rcp/core": "workspace:*",
     "@rcp/protocol": "workspace:*",
     "@rcp/runtime": "workspace:*",

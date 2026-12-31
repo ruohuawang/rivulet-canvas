@@ -8,6 +8,7 @@ import { parseIntentInput } from './parse';
 import { normalizeIntent } from './normalize';
 import { validateIntent, type NormalizedIntent } from './validate';
 import { lowerDynamics } from './dynamics';
+import { compileBoundComposition, recomputeCompositions } from './composition-source';
 import {
   IntentError, type CompileOptions, type CompileResult, type CompileStats, type DynamicNodeSpec,
 } from './types';
@@ -276,6 +277,12 @@ export async function compileIntent(input: unknown, options: CompileOptions = {}
       throw new IntentError(`Initial computation failed: ${errs[0][1]}`, diagnostics, 'COMPUTE_ERROR');
     }
     doc.variables = recomputed.document.variables;
+  }
+
+  if (value && typeof value === 'object' && 'composition' in value && doc.nodes.diagram) {
+    const compiled = compileBoundComposition(value.composition, doc.variables);
+    doc.nodes.diagram.props.compositionSource = compiled.source as unknown as Json;
+    Object.assign(doc, recomputeCompositions(doc));
   }
 
   // ---- Final RCP validation ----

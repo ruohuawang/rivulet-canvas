@@ -2,6 +2,7 @@ import Ajv2020 from 'ajv/dist/2020.js';
 import type { ValidateFunction } from 'ajv';
 import { DANGEROUS_KEYS, MAX_DOCUMENT_BYTES, MAX_NODES, type Json, type RcpDocument, type ValidationIssue } from './types';
 import { rcpDocumentSchema } from './schema';
+import { COMPOSITION_SOURCE_SCHEMA, validCompositionTree } from './composition-source';
 
 export interface ValidateOptions {
   /** If supplied, unknown node types are errors (default: unknown types allowed as read-only placeholders). */
@@ -19,6 +20,7 @@ export interface ValidationResult {
 
 let cachedAjv: Ajv2020 | null = null;
 let cachedValidate: ValidateFunction | null = null;
+let validateSource: ValidateFunction | undefined;
 
 function getValidator(): ValidateFunction {
   if (!cachedValidate) {
@@ -139,6 +141,17 @@ export function validateDocument(doc: unknown, options: ValidateOptions = {}): V
   for (const [key, node] of Object.entries(d.nodes)) {
     if (!node || typeof node !== 'object') continue;
     if (node.id !== key) errors.push({ path: `/nodes/${key}/id`, message: `node id "${node.id}" must match map key "${key}"` });
+    if (node.props.compositionSource !== undefined) {
+      validateSource ??= new Ajv2020({ strict: false }).compile(COMPOSITION_SOURCE_SCHEMA);
+      if (node.type !== 'diagram.vector' || !validateSource(node.props.compositionSource))
+        errors.push({ path: `/nodes/${key}/props/compositionSource`, message: 'Invalid versioned composition source' });
+      else {
+        const source = node.props.compositionSource as unknown as import('./composition-source').CompositionSource;
+        if (!validCompositionTree(source.dsl)) errors.push({ path: `/nodes/${key}/props/compositionSource/dsl`, message: 'Invalid composition tree' });
+        for (const id of Object.values(source.bindings))
+          if (!d.variables[id]) errors.push({ path: `/nodes/${key}/props/compositionSource/bindings`, message: `Unknown variable "${id}"` });
+      }
+    }
   }
 
   // Parent existence and acyclicity.

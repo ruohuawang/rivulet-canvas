@@ -1,5 +1,10 @@
 # Rivulet Canvas
 
+## 1.1.0 editable reactive composition
+
+Composition nodes retain versioned DSL and variable bindings. Select the diagram in Inspector to edit parameters, labels, scales and direction. Controls re-layout the figure and reroute connectors. See [the reactive example](examples/compositions/06-reactive-shared-basis.yaml). Selection copies are static snapshots. Document copies retain the source.
+
+
 [简体中文 README](README.md)
 
 Rivulet Canvas is a local interactive canvas for diagrams, charts, and parameter experiments. Create a canvas inside a DeepSeek Harness (DSH) conversation, adjust its controls in the reply, or open the standalone workspace to inspect and edit it.
@@ -51,7 +56,7 @@ For example, ask DSH: “Use Rivulet Canvas to create an interactive break-even 
 ## Windows distribution
 
 1. Install Node.js 20.19 or newer, pnpm, and DeepSeek Harness 0.3.0-rc.5 or newer. Check `node --version`, `npm --version`, and `dsh --version` in PowerShell.
-2. Open the [Verify canvas workflow](https://github.com/ruohuawang/rivulet-canvas/actions/workflows/verify.yml), choose a successful run, and download the `rivulet-canvas-v1.0.9` artifact (`rivulet-canvas-v1.0.9.zip`).
+2. Open the [Verify canvas workflow](https://github.com/ruohuawang/rivulet-canvas/actions/workflows/verify.yml), choose a successful run, and download the `rivulet-canvas-v1.1.0` artifact (`rivulet-canvas-v1.1.0.zip`).
 3. Extract the **flat** archive directly into a stable directory: `Install-RivuletCanvas.cmd`, `cli.mjs`, `plugin/`, and `skills/` are at the ZIP root (no nested `rivulet-canvas/` folder). Keep all included files together.
 4. Close any older DSH Web window and run `Install-RivuletCanvas.cmd`. The installer packs `plugin/` and registers it with `dsh plugin --profile web add <tarball>`, then starts the local service. Run `Open-Host-RivuletCanvas.cmd` to open DSH Web with the canvas plugin.
 

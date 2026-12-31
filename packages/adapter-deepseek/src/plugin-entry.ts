@@ -9,7 +9,7 @@ import path from 'node:path';
 import release from '../../../release.json';
 import { DocumentEngine } from '@rcp/core';
 import { validateDocument, type Json, type RcpDocument, type Transaction } from '@rcp/protocol';
-import { recomputeDocument } from '@rcp/runtime';
+import { recomputeCompositions } from '@rcp/intent';
 import { getPorts } from '@rcp/components/catalog';
 import { CANVAS_TOOLS, CANVAS_TOOL_SCHEMA_VERSION, callCanvasTool, createToolContext, type ToolContext } from '@rcp/agent-tools';
 import { completeInlineCanvasWorkflow, validateTurnOptions } from './tool-workflow';
@@ -58,7 +58,7 @@ function createDiskEngine(): DocumentEngine {
   mkdirSync(storeDir, { recursive: true });
   const engine = new DocumentEngine({
     validate: doc => validateDocument(doc, { getPorts }).errors,
-    recompute: doc => recomputeDocument(doc).document,
+    recompute: recomputeCompositions,
   }, (actorId, documentId) => {
     if (actorId === 'local-user' || actorId === 'system') return true;
     const sessionId = actorId.startsWith('agent:') ? actorId.slice(6) : actorId;
@@ -70,7 +70,7 @@ function createDiskEngine(): DocumentEngine {
     try {
       const doc = JSON.parse(readFileSync(path.join(storeDir, file), 'utf8')) as RcpDocument;
       if (doc && doc.schemaVersion === '0.1.0' && doc.id) {
-        void engine.putInitial(recomputeDocument(doc).document);
+        void engine.putInitial(recomputeCompositions(doc));
       }
     } catch (e) {
       console.error(`[rivulet-canvas] skipped corrupt document file ${file}:`, (e as Error).message);

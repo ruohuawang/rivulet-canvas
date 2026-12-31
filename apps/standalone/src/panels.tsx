@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Eye, EyeOff, Lock, Unlock, Trash2, Check, X, Copy, Plus, Database, History, Code2, Layers, SlidersHorizontal, AlertTriangle } from 'lucide-react';
-import type { Annotation, Json } from '@rcp/protocol';
+import type { Annotation, CompositionSource, Json } from '@rcp/protocol';
+import { CompositionInspector } from './CompositionInspector';
 import { computePreviewSelectionClosure } from '@rcp/core';
 import { summarizeNode, CATALOG } from '@rcp/components/catalog';
 import type { Workspace, ThemeId } from './state';
@@ -134,6 +135,8 @@ export function InspectorPanel({ ws }: { ws: Workspace }) {
           <Trash2 size={15} />
         </button>
       </div>
+      {node.props.compositionSource && <CompositionInspector key={`${doc.id}:${node.id}:${doc.revision}`} ws={ws} nodeId={node.id}
+        source={node.props.compositionSource as unknown as CompositionSource} />}
       <div style={{ display: 'flex', gap: 6 }}>
         <button type="button" className={`rc-btn ${node.locked ? 'rc-btn-active' : ''}`} onClick={() => void ws.commit([{ op: 'replace', path: `/nodes/${node.id}/locked`, value: !node.locked }])}>
           {node.locked ? <Lock size={13} /> : <Unlock size={13} />}{node.locked ? 'Locked' : 'Unlocked'}

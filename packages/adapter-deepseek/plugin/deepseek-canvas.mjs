@@ -37,21 +37,58 @@ function clearKeyCache() {
 }
 const aclWarned = /* @__PURE__ */ new Set();
 function applyAcl(target) {
+  var _a2;
   if (process.platform !== "win32") return { ok: true, detail: "posix-mode-0600" };
-  const user = process.env.USERNAME || os.userInfo().username;
   try {
+    const script = `
+$ErrorActionPreference = 'Stop'
+$target = $env:RCP_ACL_TARGET
+$user = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+$system = [System.Security.Principal.SecurityIdentifier]::new('S-1-5-18')
+$isDir = [System.IO.Directory]::Exists($target)
+if ($isDir) { $acl = [System.IO.Directory]::GetAccessControl($target) }
+else { $acl = [System.IO.File]::GetAccessControl($target) }
+$acl.SetAccessRuleProtection($true, $false)
+$acl.SetOwner($user)
+foreach ($rule in @($acl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]))) {
+  [void]$acl.RemoveAccessRuleSpecific($rule)
+}
+$inherit = [System.Security.AccessControl.InheritanceFlags]::None
+if ($isDir) { $inherit = [System.Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit' }
+foreach ($sid in @($user, $system)) {
+  $rule = [System.Security.AccessControl.FileSystemAccessRule]::new($sid, 'FullControl', $inherit, 'None', 'Allow')
+  $acl.AddAccessRule($rule)
+}
+if ($isDir) {
+  [System.IO.Directory]::SetAccessControl($target, $acl)
+  $check = [System.IO.Directory]::GetAccessControl($target)
+} else {
+  [System.IO.File]::SetAccessControl($target, $acl)
+  $check = [System.IO.File]::GetAccessControl($target)
+}
+if (!$check.AreAccessRulesProtected) { throw 'ACL inheritance remains enabled' }
+$owner = $check.GetOwner([System.Security.Principal.SecurityIdentifier]).Value
+if ($owner -notin @($user.Value, $system.Value)) { throw 'Unexpected ACL owner' }
+$seen = @{}
+foreach ($rule in $check.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier])) {
+  $sid = $rule.IdentityReference.Value
+  if ($rule.IsInherited -or $sid -notin @($user.Value, $system.Value) -or $rule.AccessControlType -ne 'Allow') { throw 'Unexpected ACL entry' }
+  if (($rule.FileSystemRights -band [System.Security.AccessControl.FileSystemRights]::FullControl) -eq [System.Security.AccessControl.FileSystemRights]::FullControl) { $seen[$sid] = $true }
+}
+if (!$seen[$user.Value] -or !$seen[$system.Value]) { throw 'Required ACL entry missing' }
+`;
     execFileSync(
-      "icacls",
-      [target, "/inheritance:r", "/grant:r", `${user}:F`, "SYSTEM:F"],
-      { stdio: ["ignore", "pipe", "pipe"], timeout: 15e3 }
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")],
+      { env: { ...process.env, RCP_ACL_TARGET: target }, stdio: ["ignore", "pipe", "pipe"], timeout: 15e3 }
     );
     aclWarned.delete(target);
-    return { ok: true, detail: `icacls restricted to ${user} and SYSTEM (inheritance removed)` };
+    return { ok: true, detail: "Verified current-user and SYSTEM ACL entries" };
   } catch (e) {
-    const detail = `icacls failed: ${e.message}`;
+    const detail = `ACL repair or verification failed: ${String(((_a2 = e.stderr) == null ? void 0 : _a2.toString().slice(-500)) || e.name)}`;
     if (!aclWarned.has(target)) {
       aclWarned.add(target);
-      console.warn(`[rivulet-canvas] WARNING: could not restrict the Windows ACL on ${target} (${detail}). The key file keeps its inherited permissions; run icacls manually or restrict the store directory.`);
+      console.warn(`[rivulet-canvas] WARNING: ${target}: ${detail}. In Windows Security, disable inheritance and grant only your user and SYSTEM full control. Check the owner and retry.`);
     }
     return { ok: false, detail };
   }
@@ -139,10 +176,10 @@ function loadKey() {
   const st = refuseSymlink(file);
   if (!st) {
     writeKeyFile(dir, randomBytes(KEY_BYTES), false);
-    applyAclOnce(file);
   }
   const current2 = lstatSync(file);
   if (current2.isSymbolicLink() || !current2.isFile()) throw new Error("Invalid canvas capability key file");
+  applyAclOnce(file);
   if (cache && cache.dir === dir && cache.dev === current2.dev && cache.ino === current2.ino && cache.mtimeMs === current2.mtimeMs && cache.size === current2.size) return { dir, record: cache.record };
   const record2 = readKey(dir, file);
   cache = { dir, record: record2, dev: current2.dev, ino: current2.ino, mtimeMs: current2.mtimeMs, size: current2.size };
@@ -7880,8 +7917,103 @@ function require_2020() {
 }
 var _2020Exports = /* @__PURE__ */ require_2020();
 const Ajv2020 = /* @__PURE__ */ getDefaultExportFromCjs(_2020Exports);
+const COMPOSITION_SOURCE_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["version", "compilerVersion", "dsl", "bindings", "semanticIds"],
+  properties: {
+    version: { const: 1 },
+    compilerVersion: { const: "1.1.0" },
+    dsl: {
+      type: "object",
+      additionalProperties: false,
+      anyOf: [{ required: ["root"] }, { required: ["body"] }],
+      properties: {
+        root: { type: "object" },
+        body: { type: "object" },
+        define: { type: "object" },
+        vars: { type: "object" },
+        connects: { type: "array", items: { type: "object" }, maxItems: 4e3 },
+        overrides: { type: "object", maxProperties: 3e3, additionalProperties: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            rows: { type: "integer", minimum: 1, maximum: 16 },
+            cols: { type: "integer", minimum: 1, maximum: 16 },
+            scale: { type: "string", maxLength: 32 }
+          }
+        } },
+        theme: { enum: ["paper", "mist", "dark"] },
+        heading: { type: "string", maxLength: 16384 },
+        margin: { type: "number", minimum: 0 },
+        background: { type: "boolean" },
+        caption: { type: "string", maxLength: 16384 },
+        note: { type: "string", maxLength: 16384 },
+        label: { type: "string", maxLength: 16384 },
+        description: { type: "string", maxLength: 16384 }
+      }
+    },
+    bindings: { type: "object", maxProperties: 64, propertyNames: { pattern: "^[A-Za-z_][A-Za-z0-9_]*$" }, additionalProperties: { type: "string", pattern: "^[A-Za-z0-9_-]{1,128}$" } },
+    semanticIds: { type: "object", maxProperties: 3e3, additionalProperties: { type: "string", maxLength: 2048 } }
+  }
+};
+const operations = /* @__PURE__ */ new Set([
+  "rect",
+  "ellipse",
+  "text",
+  "math",
+  "line",
+  "arrow",
+  "path",
+  "space",
+  "row",
+  "column",
+  "grid",
+  "stack",
+  "overlay",
+  "box",
+  "group",
+  "merge",
+  "arrange",
+  "map",
+  "repeat",
+  "use",
+  "transform",
+  "place",
+  "connect"
+]);
+const object$2 = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+function validCompositionTree(dsl) {
+  let work = 0;
+  function visit2(value, depth) {
+    if (++work > 2e4 || depth > 48 || !object$2(value)) return false;
+    const ops = Object.keys(value).filter((k) => !["id", "when", "args", "as", "count", "value", "body", "index", "key"].includes(k));
+    if (ops.length !== 1 || !operations.has(ops[0])) return false;
+    const op = ops[0];
+    const props = value[op];
+    if (op === "map" || op === "repeat") {
+      const body = value.body ?? (object$2(props) ? props.body : void 0);
+      return visit2(body, depth + 1);
+    }
+    if (op === "use") return typeof props === "string";
+    if (!object$2(props)) return false;
+    if (props.children !== void 0) {
+      const children = Array.isArray(props.children) ? props.children : [props.children];
+      if (!children.every((child) => visit2(child, depth + 1))) return false;
+    }
+    if (props.child !== void 0 && !visit2(props.child, depth + 1)) return false;
+    return true;
+  }
+  if (!visit2(dsl.root ?? dsl.body, 1)) return false;
+  if (object$2(dsl.define)) {
+    for (const def2 of Object.values(dsl.define))
+      if (!object$2(def2) || !visit2(def2.body, 1)) return false;
+  }
+  return true;
+}
 let cachedAjv = null;
 let cachedValidate = null;
+let validateSource;
 function getValidator() {
   if (!cachedValidate) {
     cachedAjv = new Ajv2020({ allErrors: true, strict: false, validateFormats: false, allowUnionTypes: true });
@@ -7995,6 +8127,17 @@ function validateDocument(doc, options = {}) {
   for (const [key, node] of Object.entries(d.nodes)) {
     if (!node || typeof node !== "object") continue;
     if (node.id !== key) errors2.push({ path: `/nodes/${key}/id`, message: `node id "${node.id}" must match map key "${key}"` });
+    if (node.props.compositionSource !== void 0) {
+      validateSource ?? (validateSource = new Ajv2020({ strict: false }).compile(COMPOSITION_SOURCE_SCHEMA));
+      if (node.type !== "diagram.vector" || !validateSource(node.props.compositionSource))
+        errors2.push({ path: `/nodes/${key}/props/compositionSource`, message: "Invalid versioned composition source" });
+      else {
+        const source = node.props.compositionSource;
+        if (!validCompositionTree(source.dsl)) errors2.push({ path: `/nodes/${key}/props/compositionSource/dsl`, message: "Invalid composition tree" });
+        for (const id2 of Object.values(source.bindings))
+          if (!d.variables[id2]) errors2.push({ path: `/nodes/${key}/props/compositionSource/bindings`, message: `Unknown variable "${id2}"` });
+      }
+    }
   }
   for (const [id2, node] of Object.entries(d.nodes)) {
     if (!node || typeof node !== "object") continue;
@@ -16145,7 +16288,7 @@ function evaluateAst(ast, scope2, budget = { ops: 0, maxOps: 2e5 }) {
       return callFunction(ast.name, ast.args.map((a) => evaluateAst(a, scope2, budget)), budget);
   }
 }
-function charge(budget, amount) {
+function charge$1(budget, amount) {
   budget.ops += amount;
   if (budget.ops > budget.maxOps) throw new ExpressionError("Evaluation operation budget exceeded", "EVAL_BUDGET");
 }
@@ -16214,19 +16357,19 @@ function callFunction(name2, args, budget) {
     case "dot": {
       const a = args[0], b = args[1];
       if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length || a.length > MAX_ARRAY) throw new ExpressionError("dot() expects equal-length arrays");
-      charge(budget, a.length);
+      charge$1(budget, a.length);
       return assertFinite(a.reduce((acc, x, i) => acc + x * b[i], 0));
     }
     case "length": {
       const a = args[0];
       if (!Array.isArray(a)) throw new ExpressionError("length() expects a vector/array");
-      charge(budget, a.length);
+      charge$1(budget, a.length);
       return assertFinite(Math.sqrt(a.reduce((s, x) => s + x * x, 0)));
     }
     case "normalize": {
       const a = args[0];
       if (!Array.isArray(a)) throw new ExpressionError("normalize() expects a vector");
-      charge(budget, a.length);
+      charge$1(budget, a.length);
       const len = Math.sqrt(a.reduce((s, x) => s + x * x, 0));
       if (len === 0) throw new ExpressionError("Cannot normalize zero vector");
       return a.map((x) => assertFinite(x / len));
@@ -16239,19 +16382,19 @@ function callFunction(name2, args, budget) {
       if (step === 0) throw new ExpressionError("range() step cannot be 0");
       const len = Math.ceil((end - from) / step);
       if (!Number.isFinite(len) || len < 0 || len > MAX_ARRAY) throw new ExpressionError(`range() exceeds ${MAX_ARRAY} item limit or negative length`);
-      charge(budget, len);
+      charge$1(budget, len);
       return Array.from({ length: len }, (_, i) => assertFinite(from + i * step));
     }
     case "sum": {
       const a = args[0];
       if (!Array.isArray(a)) throw new ExpressionError("sum() expects array");
-      charge(budget, a.length);
+      charge$1(budget, a.length);
       return assertFinite(a.reduce((s, x) => s + x, 0));
     }
     case "mean": {
       const a = args[0];
       if (!Array.isArray(a) || !a.length) throw new ExpressionError("mean() expects non-empty array");
-      charge(budget, a.length);
+      charge$1(budget, a.length);
       return assertFinite(a.reduce((s, x) => s + x, 0) / a.length);
     }
     case "first": {
@@ -16755,7 +16898,10 @@ function extractSelection(doc, selectedIds) {
   const explicit = selectedIds.filter((id2) => Boolean(doc.nodes[id2]));
   const includedNodeIds = collectAncestors(doc, collectDescendants(doc, explicit));
   const nodes2 = {};
-  for (const id2 of includedNodeIds) nodes2[id2] = structuredClone(doc.nodes[id2]);
+  for (const id2 of includedNodeIds) {
+    nodes2[id2] = structuredClone(doc.nodes[id2]);
+    delete nodes2[id2].props.compositionSource;
+  }
   const boundaryEdges = [];
   const edges2 = {};
   for (const [id2, edge] of Object.entries(doc.edges)) {
@@ -16878,6 +17024,10 @@ function remapDocumentIds(doc, opts = {}) {
       })),
       props: (() => {
         const props = structuredClone(n.props);
+        if (props.compositionSource) {
+          const source = props.compositionSource;
+          source.bindings = Object.fromEntries(Object.entries(source.bindings).map(([param, variable]) => [param, get2(varMap, variable)]));
+        }
         if (typeof props.objectId === "string" && nodeMap.has(props.objectId)) props.objectId = get2(nodeMap, props.objectId);
         if (Array.isArray(props.blocks)) {
           props.blocks = props.blocks.map((b) => b && typeof b === "object" && !Array.isArray(b) && typeof b.objectId === "string" && nodeMap.has(b.objectId) ? { ...b, objectId: get2(nodeMap, b.objectId) } : b);
@@ -20040,7 +20190,7 @@ const CATALOG = {
     label: "Vector diagram",
     width: 720,
     height: 420,
-    properties: { scene: VECTOR_SCENE_SCHEMA },
+    properties: { scene: VECTOR_SCENE_SCHEMA, compositionSource: COMPOSITION_SOURCE_SCHEMA },
     defaultProps: { label: "Vector diagram", scene: { width: 720, height: 420, elements: [] } },
     fields: [TEXT_FIELD, { key: "scene", label: "Vector scene (JSON)", kind: "json" }],
     capabilities: { rotatable: false }
@@ -20863,18 +21013,34 @@ function interpolate(text2, env, path2) {
   return out;
 }
 function resolveValue(raw, env, path2) {
+  let root = env;
+  while (root == null ? void 0 : root.parent) root = root.parent;
+  const budget = root ? root.budget ?? (root.budget = { values: 0, chars: 0 }) : { values: 0, chars: 0 };
+  return resolveBounded(raw, env, path2, budget, 0);
+}
+function resolveBounded(raw, env, path2, budget, depth) {
+  if (++budget.values > 2e5 || depth > 48) fail$1("COMPOSE_LIMIT", path2, "Value structure exceeds resolution limits");
+  if (typeof raw === "string" && (raw.length > 16384 || (budget.chars += raw.length) > 4e6))
+    fail$1("COMPOSE_LIMIT", path2, "Value text exceeds resolution limits");
   if (raw === null || raw === void 0 || typeof raw === "number" || typeof raw === "boolean") return raw;
   if (typeof raw === "string") {
     if (raw.startsWith("=")) return evaluateExpression(raw.slice(1), env, path2);
     const ref2 = REF_PATTERN.exec(raw);
     if (ref2) return resolveRef(ref2[1], ref2[2], env, path2);
-    if (raw.includes("$")) return interpolate(raw, env, path2);
+    if (raw.includes("$")) {
+      const text2 = interpolate(raw, env, path2);
+      if (text2.length > 16384) fail$1("COMPOSE_LIMIT", path2, "Interpolated text exceeds resolution limits");
+      return text2;
+    }
     return raw;
   }
-  if (Array.isArray(raw)) return raw.map((item, i) => resolveValue(item, env, `${path2}/${i}`));
+  if (Array.isArray(raw)) return raw.map((item, i) => resolveBounded(item, env, `${path2}/${i}`, budget, depth + 1));
   if (isRecord$1(raw)) {
     const out = {};
-    for (const [k, v] of Object.entries(raw)) out[k] = resolveValue(v, env, `${path2}/${k}`);
+    for (const [k, v] of Object.entries(raw)) {
+      if (["__proto__", "constructor", "prototype"].includes(k)) fail$1("COMPOSE_VALUE", path2, "Forbidden property");
+      out[k] = resolveBounded(v, env, `${path2}/${k}`, budget, depth + 1);
+    }
     return out;
   }
   return fail$1("COMPOSE_VALUE", path2, `Unsupported value type "${typeof raw}"`);
@@ -21834,7 +22000,7 @@ const STDLIB = {
     }
   }
 };
-const DEFAULT_LIMITS = { maxElements: 4e3, maxInstances: 3e3, maxDepth: 48, maxItems: 512, maxDefs: 64 };
+const DEFAULT_LIMITS = { maxElements: 4e3, maxInstances: 3e3, maxDepth: 48, maxItems: 512, maxDefs: 64, maxWork: 2e4 };
 const COMPOSE_OPS = [
   "rect",
   "ellipse",
@@ -21915,6 +22081,12 @@ const CONNECT_KEYS = /* @__PURE__ */ new Set([
   "front",
   "opacity"
 ]);
+function charge(ctx, path2) {
+  if (++ctx.work > ctx.limits.maxWork) fail$1("COMPOSE_LIMIT", path2, `Expansion exceeds ${ctx.limits.maxWork} work operations`);
+}
+function enter(ctx, path2) {
+  if (++ctx.depth > ctx.limits.maxDepth) fail$1("COMPOSE_LIMIT", path2, `Structure exceeds depth ${ctx.limits.maxDepth}`);
+}
 const joinPath = (parent, seg) => parent ? `${parent}/${seg}` : seg;
 const ID_RE = /^[A-Za-z_][A-Za-z0-9_-]*$/;
 const VAR_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -21982,12 +22154,12 @@ function normalizeShapes(shapes, ports) {
   }
   return { shapes: shifted, w: maxX - minX, h: maxY - minY, ...outPorts ? { ports: outPorts } : {} };
 }
-function normalizeAnchored(shapes, ports) {
+function normalizeAnchored(shapes, ports, base) {
   const b = boundsOf(shapes);
   if (!b) return { shapes, w: 0, h: 0, ...ports ? { ports } : {} };
   const [minX, minY, maxX, maxY] = b;
   const ox = Math.min(0, minX), oy = Math.min(0, minY);
-  const ex = Math.max(0, maxX), ey = Math.max(0, maxY);
+  const ex = Math.max((base == null ? void 0 : base.w) ?? 0, maxX), ey = Math.max((base == null ? void 0 : base.h) ?? 0, maxY);
   const shifted = shapes.map((s) => translateShape(s, -ox, -oy));
   let outPorts;
   if (ports) {
@@ -22110,6 +22282,7 @@ function resolveFrame(op, props, env, path2, ctx) {
   };
 }
 function recordConnector(raw, env, path2, scope2, ctx) {
+  charge(ctx, path2);
   if (!isRecord$1(raw)) fail$1("COMPOSE_FIELD", path2, "connect must be an object");
   unknownKeys(raw, CONNECT_KEYS, path2);
   const from = resolveString(raw.from, env, `${path2}/from`);
@@ -22168,13 +22341,23 @@ function expandItems(childrenRaw, env, basePath, ctx, containerPath) {
   items2.forEach((item, i) => expandItem(item, env, `${basePath}/children/${i}`, ctx, containerPath, out, counters));
   return out;
 }
-function expandItem(item, env, path2, ctx, containerPath, out, counters) {
+function expandItem(item, env, path2, ctx, containerPath, out, counters, keyPrefix = "") {
+  charge(ctx, path2);
+  const nested = isRecord$1(item) && ("map" in item || "repeat" in item);
+  if (nested) enter(ctx, path2);
+  try {
+    expandItemBody(item, env, path2, ctx, containerPath, out, counters, keyPrefix);
+  } finally {
+    if (nested) ctx.depth--;
+  }
+}
+function expandItemBody(item, env, path2, ctx, containerPath, out, counters, keyPrefix) {
   if (!isRecord$1(item)) fail$1("COMPOSE_NODE", path2, "Child must be an object");
   if (item.when !== void 0 && !isTruthy(resolveValue(item.when, env, `${path2}/when`))) return;
   if ("map" in item) {
-    unknownKeys(item, /* @__PURE__ */ new Set(["map", "as", "count", "value", "body", "index", "when"]), path2);
+    unknownKeys(item, /* @__PURE__ */ new Set(["map", "as", "count", "value", "body", "index", "key", "when"]), path2);
     if (isRecord$1(item.map) && ("count" in item.map || "body" in item.map)) {
-      unknownKeys(item.map, /* @__PURE__ */ new Set(["count", "as", "index", "value", "body"]), `${path2}/map`);
+      unknownKeys(item.map, /* @__PURE__ */ new Set(["count", "as", "index", "key", "value", "body"]), `${path2}/map`);
       expandMap({ ...item.map, ...item, map: null }, env, path2, ctx, containerPath, out, counters);
       return;
     }
@@ -22182,8 +22365,8 @@ function expandItem(item, env, path2, ctx, containerPath, out, counters) {
     return;
   }
   if ("repeat" in item) {
-    unknownKeys(item, /* @__PURE__ */ new Set(["repeat", "as", "body", "when"]), path2);
-    expandMap({ map: null, count: item.repeat, as: item.as, body: item.body }, env, path2, ctx, containerPath, out, counters);
+    unknownKeys(item, /* @__PURE__ */ new Set(["repeat", "as", "body", "key", "when"]), path2);
+    expandMap({ map: null, count: item.repeat, as: item.as, body: item.body, key: item.key }, env, path2, ctx, containerPath, out, counters);
     return;
   }
   if ("connect" in item) {
@@ -22199,7 +22382,7 @@ function expandItem(item, env, path2, ctx, containerPath, out, counters) {
     return;
   }
   const opKeys = Object.keys(item).filter((k) => !META_KEYS.has(k));
-  const autoSeg = nextSeg(counters, opKeys[0] ?? "node");
+  const autoSeg = keyPrefix + nextSeg(counters, opKeys[0] ?? "node");
   const built = buildNode(item, env, containerPath, autoSeg, path2.slice(0, path2.lastIndexOf("/children")), ctx);
   if (!built) return;
   const at = nodeAt(item, env, path2);
@@ -22217,6 +22400,12 @@ function expandMap(spec, env, path2, ctx, containerPath, out, counters) {
   if (Array.isArray(over)) {
     values = over;
     count = over.length;
+    if (spec.count !== void 0) {
+      const wanted = Math.floor(resolveNumber(spec.count, env, `${path2}/count`));
+      if (wanted !== over.length) {
+        fail$1("COMPOSE_MAP", `${path2}/count`, `map value has ${over.length} items but count is ${wanted}`, "Pass exactly count items (for example rows * cols values), or omit the values array to use illustrative data.");
+      }
+    }
   } else if (over === null || over === void 0) {
     if (spec.count === void 0) fail$1("COMPOSE_MAP", `${path2}/map`, 'map needs an array value or a "count" expression');
     count = Math.floor(resolveNumber(spec.count, env, `${path2}/count`));
@@ -22224,14 +22413,36 @@ function expandMap(spec, env, path2, ctx, containerPath, out, counters) {
   else fail$1("COMPOSE_MAP_TYPE", `${path2}/map`, `map expects an array, a number or null, received ${typeof over}`);
   if (!(count >= 0)) fail$1("COMPOSE_MAP", `${path2}/count`, "map count must be >= 0");
   if (count > ctx.limits.maxItems) fail$1("COMPOSE_LIMIT", `${path2}/map`, `map would expand ${count} items (limit ${ctx.limits.maxItems})`);
+  const keys = /* @__PURE__ */ new Set();
   for (let i = 0; i < count; i++) {
+    charge(ctx, `${path2}/iteration/${i}`);
     const base = childEnv(env, { [asName]: void 0, [indexName]: i, n: count });
     const v = values ? values[i] : spec.value !== void 0 ? resolveValue(spec.value, base, `${path2}/value`) : i;
     const iterEnv = childEnv(env, { [asName]: v, [indexName]: i, n: count });
-    expandItem(spec.body, iterEnv, `${path2}/body`, ctx, containerPath, out, counters);
+    let prefix = "";
+    if (spec.key !== void 0) {
+      const key = resolveValue(spec.key, iterEnv, `${path2}/key`);
+      if (typeof key !== "string" && typeof key !== "number" || !/^[A-Za-z0-9_-]{1,64}$/.test(String(key)) || keys.has(String(key)))
+        fail$1("COMPOSE_MAP", `${path2}/key`, "Map keys must be unique identifiers of 1–64 characters");
+      keys.add(String(key));
+      prefix = `k_${key}_`;
+    }
+    expandItem(spec.body, iterEnv, `${path2}/body`, ctx, containerPath, out, prefix ? {} : counters, prefix);
   }
 }
 function buildNode(raw, env, parentPath, autoSeg, diagParent, ctx) {
+  const path2 = `${diagParent}/${autoSeg}`;
+  charge(ctx, path2);
+  if (ctx.depth >= ctx.limits.maxDepth && isRecord$1(raw) && typeof raw.use === "string" && ctx.stack.includes(raw.use))
+    fail$1("COMPOSE_RECURSION", path2, "Recursive component exceeds structural depth");
+  enter(ctx, path2);
+  try {
+    return buildNodeBody(raw, env, parentPath, autoSeg, diagParent, ctx);
+  } finally {
+    ctx.depth--;
+  }
+}
+function buildNodeBody(raw, env, parentPath, autoSeg, diagParent, ctx) {
   const diagPath = `${diagParent}/${autoSeg}`;
   if (!isRecord$1(raw)) fail$1("COMPOSE_NODE", diagPath, "Node must be an object");
   if (raw.when !== void 0 && !isTruthy(resolveValue(raw.when, env, `${diagPath}/when`))) return null;
@@ -22252,7 +22463,7 @@ function buildNode(raw, env, parentPath, autoSeg, diagParent, ctx) {
   }
   const idRaw = raw.id !== void 0 ? raw.id : innerId;
   const id2 = idRaw !== void 0 ? resolveString(idRaw, env, `${diagPath}/id`) : void 0;
-  if (id2 !== void 0 && !ID_RE.test(id2)) {
+  if (id2 !== void 0 && (!ID_RE.test(id2) || id2.length > 128)) {
     fail$1("COMPOSE_ID", `${diagPath}/id`, `Invalid node id "${id2}"`, 'IDs start with a letter or underscore and use letters, digits, "_" or "-".');
   }
   const seg = id2 ?? autoSeg;
@@ -22461,7 +22672,7 @@ function buildTransform(props, env, p, ownPath, ctx) {
       ports[k] = [px + translate[0], py + translate[1], rnx, rny];
     }
   }
-  const n = normalizeAnchored(shapes, ports);
+  const n = normalizeAnchored(shapes, ports, { w: child.w, h: child.h });
   return { seg: "", w: n.w, h: n.h, shapes: n.shapes, children: [], ports: n.ports };
 }
 function buildUse(props, env, p, ownPath, ctx, seg) {
@@ -22480,6 +22691,10 @@ function buildUse(props, env, p, ownPath, ctx, seg) {
     const resolved = resolveValue(props.args, env, `${p}/args`);
     if (!isRecord$1(resolved)) fail$1("COMPOSE_ARGS", `${p}/args`, "args must resolve to an object of parameter values");
     Object.assign(args, resolved);
+  }
+  if (name2 === "matrix" && Object.hasOwn(ctx.overrides, ownPath)) {
+    const override = ctx.overrides[ownPath];
+    if (isRecord$1(override)) Object.assign(args, override);
   }
   const paramNames = new Set(def2.params.map((q) => q.name));
   for (const key of Object.keys(args)) {
@@ -22509,6 +22724,7 @@ function buildUse(props, env, p, ownPath, ctx, seg) {
   }
   if (!inner) fail$1("COMPOSE_COMPONENT_EMPTY", p, `Component "${name2}" body evaluated to nothing`);
   inner.seg = seg;
+  inner.component = name2;
   return inner;
 }
 const CONTAINER_DEFAULTS = {
@@ -22828,8 +23044,11 @@ function buildContainer(op, props, env, diagPath, ownPath, ctx, seg, p) {
   };
 }
 function flatten(built, ox, oy, path2, shapes, index) {
+  if (path2.length > 2048) fail$1("COMPOSE_LIMIT", path2.slice(0, 128), "Semantic path exceeds 2048 characters");
+  if (index.byPath.has(path2)) fail$1("COMPOSE_ID", path2, "Duplicate semantic path");
   const target = { path: path2, x: ox, y: oy, w: built.w, h: built.h, ...built.id ? { id: built.id } : {}, ...built.ports ? { ports: built.ports } : {} };
   index.byPath.set(path2, target);
+  if (built.component === "matrix") index.matrices.add(path2);
   if (built.id) {
     const list2 = index.byName.get(built.id) ?? [];
     list2.push(target);
@@ -22871,7 +23090,7 @@ function resolveAnchor(ref2, scope2, path2, index) {
   const hint = available.length ? `Known ids: ${[...new Set(available)].slice(0, 24).join(", ")}` : "No node in this composition declares an id.";
   return fail$1("COMPOSE_ANCHOR_UNRESOLVED", path2, `Anchor "${ref2}" does not resolve to a node`, hint);
 }
-const ROOT_KEYS$1 = /* @__PURE__ */ new Set(["define", "root", "body", "connects", "vars", "theme", "heading", "margin", "background", "caption", "note", "label", "description"]);
+const ROOT_KEYS$1 = /* @__PURE__ */ new Set(["define", "root", "body", "vars", "theme", "heading", "margin", "background", "caption", "note", "label", "description", "overrides"]);
 function compileComposition(raw, options = {}) {
   const started = Date.now();
   if (!isRecord$1(raw)) fail$1("COMPOSE_ROOT", "composition", "composition must be an object");
@@ -22881,7 +23100,24 @@ function compileComposition(raw, options = {}) {
   const themeRaw = raw.theme ?? "paper";
   if (!isComposeTheme(themeRaw)) fail$1("COMPOSE_FIELD", "composition/theme", `Unknown theme "${String(themeRaw)}"`, "Themes: paper, mist, dark");
   const theme = themeRaw;
+  const overrides = {};
+  if (raw.overrides !== void 0) {
+    if (!isRecord$1(raw.overrides) || Object.keys(raw.overrides).length > 3e3) fail$1("COMPOSE_FIELD", "composition/overrides", "Invalid matrix overrides");
+    for (const [path2, value] of Object.entries(raw.overrides)) {
+      if (path2.length > 2048 || !isRecord$1(value) || Object.keys(value).some((k) => !["rows", "cols", "scale"].includes(k)))
+        fail$1("COMPOSE_FIELD", "composition/overrides", "Invalid matrix override");
+      for (const key of ["rows", "cols"]) if (value[key] !== void 0 && (typeof value[key] !== "number" || !Number.isInteger(value[key]) || value[key] < 1 || value[key] > 16))
+        fail$1("COMPOSE_FIELD", `composition/overrides/${path2}/${key}`, "Expected integer from 1 to 16");
+      if (value.scale !== void 0 && !SCALE_NAMES.includes(value.scale))
+        fail$1("COMPOSE_FIELD", `composition/overrides/${path2}/scale`, "Unknown matrix scale");
+      overrides[path2] = value;
+    }
+  }
   const limits = { ...DEFAULT_LIMITS, ...options.limits ?? {} };
+  for (const [key, value] of Object.entries(limits)) {
+    if (!Number.isSafeInteger(value) || value < 1 || value > DEFAULT_LIMITS[key])
+      fail$1("COMPOSE_LIMIT", `limits/${key}`, "Limits must be positive integers within the default ceiling");
+  }
   const defs = {};
   for (const [name2, def2] of Object.entries(STDLIB)) defs[name2] = parseDef(name2, def2, `composition/stdlib/${name2}`, true);
   if (raw.define !== void 0) {
@@ -22899,10 +23135,10 @@ function compileComposition(raw, options = {}) {
     }
   }
   const rootEnv = { vars };
-  const ctx = { theme, defs, limits, connectors: [], instances: 0, stack: [] };
+  const ctx = { theme, defs, limits, connectors: [], instances: 0, work: 0, depth: 0, stack: [], overrides };
   const built = buildNode(root, rootEnv, "", "root", "composition", ctx);
   if (!built) fail$1("COMPOSE_ROOT", "composition/root", "root evaluated to nothing");
-  const index = { byPath: /* @__PURE__ */ new Map(), byName: /* @__PURE__ */ new Map() };
+  const index = { byPath: /* @__PURE__ */ new Map(), byName: /* @__PURE__ */ new Map(), matrices: /* @__PURE__ */ new Set() };
   const nodeShapes = [];
   flatten(built, 0, 0, built.seg, nodeShapes, index);
   const back = [];
@@ -22961,20 +23197,74 @@ function compileComposition(raw, options = {}) {
   const scene2 = emitScene(width, height, all);
   return {
     scene: scene2,
-    stats: { instances: ctx.instances, shapes: all.length, elements: scene2.elements.length, connectors: ctx.connectors.length, compileMs: Date.now() - started },
+    semanticIds: Object.fromEntries([...index.byPath.keys()].map((path2) => [path2, index.matrices.has(path2) ? "matrix" : path2])),
+    stats: { work: ctx.work, instances: ctx.instances, shapes: all.length, elements: scene2.elements.length, connectors: ctx.connectors.length, compileMs: Date.now() - started },
     ...raw.caption !== void 0 ? { caption: resolveString(raw.caption, rootEnv, "composition/caption") } : {},
     ...raw.note !== void 0 ? { note: resolveString(raw.note, rootEnv, "composition/note") } : {},
     ...raw.label !== void 0 ? { label: resolveString(raw.label, rootEnv, "composition/label") } : {}
   };
+}
+const record$1 = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+function compileBoundComposition(raw, variables) {
+  if (!record$1(raw)) throw new Error("Composition must be an object");
+  const { bindings: rawBindings = {}, ...dsl } = raw;
+  if (!record$1(rawBindings) || Object.keys(rawBindings).length > 64) throw new Error("Invalid composition bindings");
+  const bindings = {};
+  const vars = { ...record$1(dsl.vars) ? dsl.vars : {} };
+  for (const [param, id2] of Object.entries(rawBindings)) {
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(param) || !Object.hasOwn(vars, param) || typeof id2 !== "string" || !Object.hasOwn(variables, id2)) throw new Error(`Invalid composition binding ${param}`);
+    const variable = variables[id2];
+    const v = variable.value;
+    if (!(typeof v === "number" && Number.isFinite(v) && (variable.min === void 0 || v >= variable.min) && (variable.max === void 0 || v <= variable.max) || typeof v === "string" || typeof v === "boolean" || Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === "number" && Number.isFinite(n))))
+      throw new Error(`Invalid value for composition binding ${param}`);
+    bindings[param] = id2;
+    vars[param] = v;
+  }
+  const result = compileComposition({ ...dsl, vars });
+  const source = {
+    version: 1,
+    compilerVersion: "1.1.0",
+    dsl: structuredClone(dsl),
+    bindings,
+    semanticIds: result.semanticIds
+  };
+  return { ...result, source };
+}
+function recomputeCompositions(doc) {
+  const computed = recomputeDocument(doc);
+  if (Object.keys(computed.errors).length) throw new Error(Object.values(computed.errors).join("; "));
+  const next2 = computed.document;
+  for (const node of Object.values(next2.nodes)) {
+    const source = node.props.compositionSource;
+    if (!source) continue;
+    const result = compileBoundComposition({ ...source.dsl, bindings: source.bindings }, next2.variables);
+    node.props.scene = result.scene;
+    node.props.compositionSource = result.source;
+    const scale = Math.min(1, 900 / result.scene.width, 1200 / result.scene.height);
+    node.transform.width = Math.max(100, Math.round(result.scene.width * scale));
+    node.transform.height = Math.max(60, Math.round(result.scene.height * scale));
+  }
+  return next2;
 }
 const CONTENT_FIELDS = /* @__PURE__ */ new Set(["layout", "groups", "nodes", "edges", "controls", "compute", "views"]);
 const record = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 function invalid(path2, message) {
   throw new IntentError(message, [{ code: "INTENT_AMBIGUOUS_CONTENT", severity: "error", path: path2, message }]);
 }
-function expandComposition(raw, title2) {
+function expandComposition(raw, title2, controls2) {
   try {
-    const compiled = compileComposition(raw);
+    const variables = {};
+    if (Array.isArray(controls2)) for (const c of controls2) {
+      if (!record(c) || typeof c.id !== "string") continue;
+      const value = c.default ?? c.value ?? (c.type === "switch" ? false : c.type === "select" ? Array.isArray(c.options) ? c.options[0] : "" : c.min);
+      if (value !== void 0) variables[c.id] = {
+        type: typeof value === "number" ? "number" : typeof value === "boolean" ? "boolean" : typeof value === "string" ? "string" : "vector2",
+        value,
+        ...typeof c.min === "number" ? { min: c.min } : {},
+        ...typeof c.max === "number" ? { max: c.max } : {}
+      };
+    }
+    const compiled = compileBoundComposition(raw, variables);
     const views2 = [];
     if (compiled.caption) views2.push({ id: "caption", type: "text_block", text: compiled.caption });
     views2.push({ id: "diagram", type: "vector_diagram", label: compiled.label ?? title2, scene: compiled.scene });
@@ -22990,17 +23280,17 @@ function expandComposition(raw, title2) {
         ...error.hint ? { hint: error.hint } : {}
       }], error.code);
     }
-    throw error;
+    invalid("/composition", error instanceof Error ? error.message : String(error));
   }
 }
 function normalizeIntent(value) {
   if (!record(value)) return value;
   const result = { ...value };
   if (result.composition !== void 0) {
-    if (result.content !== void 0 || result.drawing !== void 0 || [...CONTENT_FIELDS].some((key) => key !== "layout" && result[key] !== void 0)) {
+    if (result.content !== void 0 || result.drawing !== void 0 || [...CONTENT_FIELDS].some((key) => !["layout", "controls", "compute"].includes(key) && result[key] !== void 0)) {
       invalid("/composition", "Use composition alone or supply explicit nodes and views");
     }
-    const expanded = expandComposition(result.composition, typeof result.title === "string" ? result.title : "Composition");
+    const expanded = expandComposition(result.composition, typeof result.title === "string" ? result.title : "Composition", result.controls);
     if (record(result.layout) && result.layout.nodeGap !== void 0) {
       expanded.layout = { ...expanded.layout, nodeGap: result.layout.nodeGap };
     }
@@ -23133,6 +23423,7 @@ const composition = {
   type: "object",
   description: "Compositional graphics document. root is a Core node tree (primitives rect/ellipse/text/math/line/arrow/path/space; layout row/column/grid/stack/overlay/box/group/merge/arrange; map/repeat/use/transform/place/connect). Standard library components matrix, tensor, vector_space, layer_stack, operator_flow and matrix_relation are available through use.",
   properties: {
+    bindings: { type: "object", additionalProperties: str$1, description: "Map declared vars to existing control or computed variable IDs." },
     root: { type: "object", description: "Root node. Example: { row: { gap: 24, children: [...] } }." },
     define: { type: "object", additionalProperties: true, description: "Component definitions: name -> {params, defaults, let, body}." },
     connects: { type: "array", items: { type: "object" }, description: 'Top-level connectors: {from: "A.right", to: "B.left", route: "orthogonal"|"straight"|"curve", label?}.' },
@@ -25676,6 +25967,11 @@ async function compileIntent(input, options = {}) {
     }
     doc.variables = recomputed.document.variables;
   }
+  if (value && typeof value === "object" && "composition" in value && doc.nodes.diagram) {
+    const compiled = compileBoundComposition(value.composition, doc.variables);
+    doc.nodes.diagram.props.compositionSource = compiled.source;
+    Object.assign(doc, recomputeCompositions(doc));
+  }
   const validation2 = validateDocument(doc);
   if (!validation2.valid) {
     const diagnostics = validation2.errors.map((issue) => toDiagnostic("RCP_INVALID", issue.path, issue.message));
@@ -26229,7 +26525,7 @@ function registerCanvasRoute(connection, engine, bridgeUrl, bridgeToken, session
     }
   } });
 }
-const version = "1.0.9";
+const version = "1.1.0";
 const release = {
   version
 };
@@ -27933,7 +28229,7 @@ function createDiskEngine() {
   mkdirSync(storeDir, { recursive: true });
   const engine = new DocumentEngine({
     validate: (doc) => validateDocument(doc, { getPorts }).errors,
-    recompute: (doc) => recomputeDocument(doc).document
+    recompute: recomputeCompositions
   }, (actorId, documentId) => {
     if (actorId === "local-user" || actorId === "system") return true;
     const sessionId = actorId.startsWith("agent:") ? actorId.slice(6) : actorId;
@@ -27944,7 +28240,7 @@ function createDiskEngine() {
     try {
       const doc = JSON.parse(readFileSync(path.join(storeDir, file), "utf8"));
       if (doc && doc.schemaVersion === "0.1.0" && doc.id) {
-        void engine.putInitial(recomputeDocument(doc).document);
+        void engine.putInitial(recomputeCompositions(doc));
       }
     } catch (e) {
       console.error(`[rivulet-canvas] skipped corrupt document file ${file}:`, e.message);

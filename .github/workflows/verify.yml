@@ -32,14 +32,14 @@ jobs:
       - run: node scripts/verify-distribution-archive.mjs
       - uses: actions/upload-artifact@v4
         with:
-          name: rivulet-canvas-v1.0.9
-          path: dist/rivulet-canvas-v1.0.9.zip
+          name: rivulet-canvas-v1.1.0
+          path: dist/rivulet-canvas-v1.1.0.zip
           if-no-files-found: error
 
   dsh-host-probe:
     runs-on: ubuntu-latest
     env:
-      RCP_DSH_PROBE_LOG_DIR: ${{ github.workspace }}/.probe/dsh-1.0.9
+      RCP_DSH_PROBE_LOG_DIR: ${{ github.workspace }}/.probe/dsh-1.1.0
       RCP_DSH_PROBE_TIMEOUT_MS: '240000'
     steps:
       - uses: actions/checkout@v4
@@ -94,6 +94,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: dsh-host-probe-1.0.9
+          name: dsh-host-probe-1.1.0
           path: ${{ env.RCP_DSH_PROBE_LOG_DIR }}
           if-no-files-found: warn

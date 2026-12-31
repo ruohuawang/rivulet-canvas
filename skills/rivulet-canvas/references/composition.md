@@ -262,8 +262,26 @@ efficiency with `node scripts/benchmark-composition.mjs`.
 
 ## Notes for editors
 
-A compiled composition is a normal RCP document: the figure is one `diagram.vector` node whose
-`scene` prop holds the compiled geometry, alongside the optional `caption`/`note` nodes. Dragging
-moves the figure as a unit; copy/paste and reload keep the scene intact. To change `sources`,
-`targets`, shapes or direction, edit the intent and compile again (the source of truth is the
-intent, not the rendered scene).
+A composition is stored on the diagram node as a versioned source with its DSL,
+variable bindings, compiler version and semantic paths. The adjacent scene is a
+rebuildable cache. Select the diagram in the standalone Inspector to edit declared
+parameters. Bound parameters are edited through their existing controls. The
+compiler re-routes connectors on each successful update. An invalid update
+preserves the last valid scene and leaves the revision unchanged.
+
+Declare bindings alongside the DSL, for example `bindings: { sources: sources }`
+with a slider control named `sources` and a declared `vars.sources`. Use a select
+control for direction. See `examples/compositions/06-reactive-shared-basis.yaml`.
+Create the document once and reuse it for parameter changes. Choose a static
+vector diagram for artwork with no planned parameter edits. Whole-document copy
+retains the source. Selection copy produces a static snapshot.
+
+Explicit node IDs are scoped by their parent path. For repeated items use
+`key: $item.id` on a map to retain identity across reordering. Keys must be unique
+identifiers. Without a key or explicit ID, the compiler uses position-based
+segments, which can change when siblings are reordered.
+
+Expansion is limited to 20000 work operations, 3000 nodes, 4000 scene elements,
+48 structural levels and 512 items per map. Skipped items, iterations and
+connectors consume work. Value resolution also limits depth, value count and text
+size. Limit errors include the failing path.

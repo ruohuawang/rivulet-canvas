@@ -6,11 +6,12 @@ import path from 'node:path';
 import { hostInvocation, resolveHostCommand } from './windows/host-command.mjs';
 
 const root = process.cwd();
+const { version: releaseVersion } = JSON.parse(readFileSync(path.join(root, 'release.json'), 'utf8'));
 const startedAt = new Date().toISOString();
 const timeoutMs = Number(process.env.RCP_DSH_PROBE_TIMEOUT_MS ?? 240_000);
 const effectiveTimeoutMs = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : 240_000;
 const deadline = Date.now() + effectiveTimeoutMs;
-const logDir = path.resolve(process.env.RCP_DSH_PROBE_LOG_DIR ?? path.join(root, '.probe', 'dsh-1.0.9'));
+const logDir = path.resolve(process.env.RCP_DSH_PROBE_LOG_DIR ?? path.join(root, '.probe', `dsh-${releaseVersion}`));
 const eventsPath = path.resolve(process.env.RCP_DSH_PROBE_EVENTS_PATH ?? path.join(logDir, 'probe-events.jsonl'));
 const browserEvidencePath = path.join(logDir, 'browser-evidence.json');
 const resultPath = path.join(logDir, 'probe-result.json');
@@ -288,7 +289,7 @@ try {
   const payload = {
     status,
     reason,
-    version: '1.0.9',
+    version: releaseVersion,
     result: 'turn-tail',
     startedAt,
     finishedAt: new Date().toISOString(),

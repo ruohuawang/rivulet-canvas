@@ -10,7 +10,7 @@ async function request(action: string, id: string, extra: Record<string, unknown
     headers: { 'Content-Type': 'application/json', 'X-Rivulet-Canvas': '1', 'X-Rivulet-Capability': accessKey ?? '' },
     body: JSON.stringify({ action, id, ...extra }) });
   if (!response.ok) {
-    if (response.status === 403) throw new Error('Canvas access expired or was revoked. Recreate the canvas or open a fresh link to issue a new access key.');
+    if (response.status === 403) throw new Error('画布访问已过期或被撤销。请在独立画布中重新打开文档，或导入已保存的画布。');
     throw new Error('Canvas request failed');
   }
   return response.json();
@@ -117,7 +117,11 @@ function CanvasCard({ id, sessionId, workspaceUrl, accessKey }: CanvasReference)
     const epoch = ++generation.current;
     const abort = new AbortController();
     void refresh(abort.signal).catch(e => { if (!abort.signal.aborted && generation.current === epoch) setError(friendlyError(e)); });
-    const timer = setInterval(() => { if (!busy.current) void refresh(abort.signal).catch(() => {}); }, 5000);
+    const timer = setInterval(() => {
+      if (!busy.current) void refresh(abort.signal).catch(e => {
+        if (!abort.signal.aborted && generation.current === epoch) setError(friendlyError(e));
+      });
+    }, 5000);
     return () => {
       active.current = false; generation.current++; abort.abort(); clearInterval(timer);
     };
@@ -166,7 +170,9 @@ function CanvasCard({ id, sessionId, workspaceUrl, accessKey }: CanvasReference)
     });
     queue.current = task;
   }
-  if (!accessKey) return <p>此历史画布缺少访问凭据，请使用独立画布链接或重新创建。</p>;
+  if (!accessKey) return <p>此历史画布缺少访问凭据。{workspaceUrl
+    ? <a href={workspaceUrl} target="_blank" rel="noreferrer">在独立画布中重新打开</a>
+    : '请导入已保存的画布或重新创建。'}</p>;
   if (!doc) return <p>{error || 'Loading canvas…'}</p>;
   return <div style={{ minWidth: 0, width: '100%' }}>
     <InlineCanvasView snapshot={doc} artifact={{ documentId: doc.id, revision: doc.revision, presentation: 'inline', selection: selected }}

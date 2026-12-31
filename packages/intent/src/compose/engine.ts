@@ -1,7 +1,7 @@
 import type { VectorScene } from '@rcp/protocol';
 import { ComposeError, fail, isRecord } from './errors';
 import { childEnv, isTruthy, resolveBool, resolveNumber, resolveString, resolveValue, type Env } from './expr';
-import { isComposeTheme, paletteColor, resolveFont, type ComposeTheme } from './palette';
+import { isComposeTheme, paletteColor, resolveFont, SCALE_NAMES, type ComposeTheme } from './palette';
 import { measureLineWidth, measureTextBlock, TEXT_LINE_HEIGHT } from './text';
 import { emitScene, rotateShape, scaleShape, translateShape, type Shape } from './shapes';
 import { parseRef, portPoint, routeConnector, type AnchorTarget, type ConnectorSpec } from './route';
@@ -18,11 +18,13 @@ export interface ComposeLimits {
   maxItems?: number;
   /** Maximum component definitions (default 64). */
   maxDefs?: number;
+  /** Maximum expansion operations, including skipped items. */
+  maxWork?: number;
 }
 
 type Limits = Required<ComposeLimits>;
 
-const DEFAULT_LIMITS: Limits = { maxElements: 4000, maxInstances: 3000, maxDepth: 48, maxItems: 512, maxDefs: 64 };
+const DEFAULT_LIMITS: Limits = { maxElements: 4000, maxInstances: 3000, maxDepth: 48, maxItems: 512, maxDefs: 64, maxWork: 20000 };
 
 export const COMPOSE_OPS = [
   'rect', 'ellipse', 'text', 'math', 'line', 'arrow', 'path', 'space',
@@ -49,6 +51,7 @@ type Ports = Record<string, [number, number, number?, number?]>;
 
 interface Built {
   seg: string;
+  component?: string;
   id?: string;
   w: number;
   h: number;
@@ -68,7 +71,17 @@ interface Ctx {
   limits: Limits;
   connectors: ConnectorSpec[];
   instances: number;
+  work: number;
+  depth: number;
+  overrides: Record<string, unknown>;
   stack: string[];
+}
+
+function charge(ctx: Ctx, path: string): void {
+  if (++ctx.work > ctx.limits.maxWork) fail('COMPOSE_LIMIT', path, `Expansion exceeds ${ctx.limits.maxWork} work operations`);
+}
+function enter(ctx: Ctx, path: string): void {
+  if (++ctx.depth > ctx.limits.maxDepth) fail('COMPOSE_LIMIT', path, `Structure exceeds depth ${ctx.limits.maxDepth}`);
 }
 
 type Entry =
@@ -303,6 +316,7 @@ function resolveFrame(op: string, props: Record<string, unknown>, env: Env, path
 /* ------------------------------------------------------------------ connector collection */
 
 function recordConnector(raw: unknown, env: Env, path: string, scope: string, ctx: Ctx): void {
+  charge(ctx, path);
   if (!isRecord(raw)) fail('COMPOSE_FIELD', path, 'connect must be an object');
   unknownKeys(raw, CONNECT_KEYS, path);
   const from = resolveString(raw.from, env, `${path}/from`);
@@ -370,14 +384,26 @@ function expandItems(
 
 function expandItem(
   item: unknown, env: Env, path: string, ctx: Ctx, containerPath: string, out: Entry[], counters: Record<string, number>,
+  keyPrefix = '',
+): void {
+  charge(ctx, path);
+  const nested = isRecord(item) && ('map' in item || 'repeat' in item);
+  if (nested) enter(ctx, path);
+  try { expandItemBody(item, env, path, ctx, containerPath, out, counters, keyPrefix); }
+  finally { if (nested) ctx.depth--; }
+}
+
+function expandItemBody(
+  item: unknown, env: Env, path: string, ctx: Ctx, containerPath: string, out: Entry[], counters: Record<string, number>,
+  keyPrefix: string,
 ): void {
   if (!isRecord(item)) fail('COMPOSE_NODE', path, 'Child must be an object');
   if (item.when !== undefined && !isTruthy(resolveValue(item.when, env, `${path}/when`))) return;
   if ('map' in item) {
-    unknownKeys(item, new Set(['map', 'as', 'count', 'value', 'body', 'index', 'when']), path);
+    unknownKeys(item, new Set(['map', 'as', 'count', 'value', 'body', 'index', 'key', 'when']), path);
     // Shorthand: `map: {count: 4, as: s}` behaves like `map: null, count: 4, as: s`.
     if (isRecord(item.map) && ('count' in item.map || 'body' in item.map)) {
-      unknownKeys(item.map, new Set(['count', 'as', 'index', 'value', 'body']), `${path}/map`);
+      unknownKeys(item.map, new Set(['count', 'as', 'index', 'key', 'value', 'body']), `${path}/map`);
       expandMap({ ...item.map, ...item, map: null }, env, path, ctx, containerPath, out, counters);
       return;
     }
@@ -385,8 +411,8 @@ function expandItem(
     return;
   }
   if ('repeat' in item) {
-    unknownKeys(item, new Set(['repeat', 'as', 'body', 'when']), path);
-    expandMap({ map: null, count: item.repeat, as: item.as, body: item.body }, env, path, ctx, containerPath, out, counters);
+    unknownKeys(item, new Set(['repeat', 'as', 'body', 'key', 'when']), path);
+    expandMap({ map: null, count: item.repeat, as: item.as, body: item.body, key: item.key }, env, path, ctx, containerPath, out, counters);
     return;
   }
   if ('connect' in item) {
@@ -402,7 +428,7 @@ function expandItem(
     return;
   }
   const opKeys = Object.keys(item).filter(k => !META_KEYS.has(k));
-  const autoSeg = nextSeg(counters, opKeys[0] ?? 'node');
+  const autoSeg = keyPrefix + nextSeg(counters, opKeys[0] ?? 'node');
   const built = buildNode(item, env, containerPath, autoSeg, path.slice(0, path.lastIndexOf('/children')), ctx);
   if (!built) return;
   const at = nodeAt(item, env, path);
@@ -436,17 +462,37 @@ function expandMap(
   else fail('COMPOSE_MAP_TYPE', `${path}/map`, `map expects an array, a number or null, received ${typeof over}`);
   if (!(count >= 0)) fail('COMPOSE_MAP', `${path}/count`, 'map count must be >= 0');
   if (count > ctx.limits.maxItems) fail('COMPOSE_LIMIT', `${path}/map`, `map would expand ${count} items (limit ${ctx.limits.maxItems})`);
+  const keys = new Set<string>();
   for (let i = 0; i < count; i++) {
+    charge(ctx, `${path}/iteration/${i}`);
     const base = childEnv(env, { [asName]: undefined, [indexName]: i, n: count });
     const v = values ? values[i] : spec.value !== undefined ? resolveValue(spec.value, base, `${path}/value`) : i;
     const iterEnv = childEnv(env, { [asName]: v, [indexName]: i, n: count });
-    expandItem(spec.body, iterEnv, `${path}/body`, ctx, containerPath, out, counters);
+    let prefix = '';
+    if (spec.key !== undefined) {
+      const key = resolveValue(spec.key, iterEnv, `${path}/key`);
+      if ((typeof key !== 'string' && typeof key !== 'number') || !/^[A-Za-z0-9_-]{1,64}$/.test(String(key)) || keys.has(String(key)))
+        fail('COMPOSE_MAP', `${path}/key`, 'Map keys must be unique identifiers of 1–64 characters');
+      keys.add(String(key));
+      prefix = `k_${key}_`;
+    }
+    expandItem(spec.body, iterEnv, `${path}/body`, ctx, containerPath, out, prefix ? {} : counters, prefix);
   }
 }
 
 /* ------------------------------------------------------------------ node dispatch */
 
 function buildNode(raw: unknown, env: Env, parentPath: string, autoSeg: string, diagParent: string, ctx: Ctx): Built | null {
+  const path = `${diagParent}/${autoSeg}`;
+  charge(ctx, path);
+  if (ctx.depth >= ctx.limits.maxDepth && isRecord(raw) && typeof raw.use === 'string' && ctx.stack.includes(raw.use))
+    fail('COMPOSE_RECURSION', path, 'Recursive component exceeds structural depth');
+  enter(ctx, path);
+  try { return buildNodeBody(raw, env, parentPath, autoSeg, diagParent, ctx); }
+  finally { ctx.depth--; }
+}
+
+function buildNodeBody(raw: unknown, env: Env, parentPath: string, autoSeg: string, diagParent: string, ctx: Ctx): Built | null {
   const diagPath = `${diagParent}/${autoSeg}`;
   if (!isRecord(raw)) fail('COMPOSE_NODE', diagPath, 'Node must be an object');
   if (raw.when !== undefined && !isTruthy(resolveValue(raw.when, env, `${diagPath}/when`))) return null;
@@ -468,7 +514,7 @@ function buildNode(raw: unknown, env: Env, parentPath: string, autoSeg: string, 
   }
   const idRaw = raw.id !== undefined ? raw.id : innerId;
   const id = idRaw !== undefined ? resolveString(idRaw, env, `${diagPath}/id`) : undefined;
-  if (id !== undefined && !ID_RE.test(id)) {
+  if (id !== undefined && (!ID_RE.test(id) || id.length > 128)) {
     fail('COMPOSE_ID', `${diagPath}/id`, `Invalid node id "${id}"`, 'IDs start with a letter or underscore and use letters, digits, "_" or "-".');
   }
   const seg = id ?? autoSeg;
@@ -693,6 +739,10 @@ function buildUse(props: { use: unknown; args?: unknown }, env: Env, p: string, 
     if (!isRecord(resolved)) fail('COMPOSE_ARGS', `${p}/args`, 'args must resolve to an object of parameter values');
     Object.assign(args, resolved);
   }
+  if (name === 'matrix' && Object.hasOwn(ctx.overrides, ownPath)) {
+    const override = ctx.overrides[ownPath];
+    if (isRecord(override)) Object.assign(args, override);
+  }
   const paramNames = new Set(def.params.map(q => q.name));
   for (const key of Object.keys(args)) {
     if (!paramNames.has(key)) fail('COMPOSE_UNKNOWN_ARG', `${p}/args/${key}`, `Component "${name}" has no parameter "${key}"`, `Parameters: ${def.params.map(q => q.name).join(', ')}`);
@@ -721,6 +771,7 @@ function buildUse(props: { use: unknown; args?: unknown }, env: Env, p: string, 
   }
   if (!inner) fail('COMPOSE_COMPONENT_EMPTY', p, `Component "${name}" body evaluated to nothing`);
   inner.seg = seg;
+  inner.component = name;
   return inner;
 }
 
@@ -1005,11 +1056,14 @@ function buildContainer(
 
 /* ------------------------------------------------------------------ flatten + anchors */
 
-interface AnchorIndex { byPath: Map<string, AnchorTarget>; byName: Map<string, AnchorTarget[]> }
+interface AnchorIndex { byPath: Map<string, AnchorTarget>; byName: Map<string, AnchorTarget[]>; matrices: Set<string> }
 
 function flatten(built: Built, ox: number, oy: number, path: string, shapes: Shape[], index: AnchorIndex): void {
+  if (path.length > 2048) fail('COMPOSE_LIMIT', path.slice(0, 128), 'Semantic path exceeds 2048 characters');
+  if (index.byPath.has(path)) fail('COMPOSE_ID', path, 'Duplicate semantic path');
   const target: AnchorTarget = { path, x: ox, y: oy, w: built.w, h: built.h, ...(built.id ? { id: built.id } : {}), ...(built.ports ? { ports: built.ports } : {}) };
   index.byPath.set(path, target);
+  if (built.component === 'matrix') index.matrices.add(path);
   if (built.id) {
     const list = index.byName.get(built.id) ?? [];
     list.push(target);
@@ -1059,6 +1113,7 @@ function resolveAnchor(ref: string, scope: string, path: string, index: AnchorIn
 /* ------------------------------------------------------------------ public API */
 
 export interface CompositionStats {
+  work: number;
   instances: number;
   shapes: number;
   elements: number;
@@ -1068,13 +1123,14 @@ export interface CompositionStats {
 
 export interface CompositionResult {
   scene: VectorScene;
+  semanticIds: Record<string, string>;
   stats: CompositionStats;
   caption?: string;
   note?: string;
   label?: string;
 }
 
-const ROOT_KEYS = new Set(['define', 'root', 'body', 'vars', 'theme', 'heading', 'margin', 'background', 'caption', 'note', 'label', 'description']);
+const ROOT_KEYS = new Set(['define', 'root', 'body', 'vars', 'theme', 'heading', 'margin', 'background', 'caption', 'note', 'label', 'description', 'overrides']);
 
 const SCENE_NUMBER_FIELDS = ['x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'width', 'height', 'rx', 'ry'] as const;
 
@@ -1088,7 +1144,25 @@ export function compileComposition(raw: unknown, options: { limits?: ComposeLimi
   const themeRaw = raw.theme ?? 'paper';
   if (!isComposeTheme(themeRaw)) fail('COMPOSE_FIELD', 'composition/theme', `Unknown theme "${String(themeRaw)}"`, 'Themes: paper, mist, dark');
   const theme = themeRaw;
+  const overrides: Record<string, unknown> = {};
+  if (raw.overrides !== undefined) {
+    if (!isRecord(raw.overrides) || Object.keys(raw.overrides).length > 3000) fail('COMPOSE_FIELD', 'composition/overrides', 'Invalid matrix overrides');
+    for (const [path, value] of Object.entries(raw.overrides)) {
+      if (path.length > 2048 || !isRecord(value) || Object.keys(value).some(k => !['rows', 'cols', 'scale'].includes(k)))
+        fail('COMPOSE_FIELD', 'composition/overrides', 'Invalid matrix override');
+      for (const key of ['rows', 'cols']) if (value[key] !== undefined &&
+        (typeof value[key] !== 'number' || !Number.isInteger(value[key]) || value[key] < 1 || value[key] > 16))
+        fail('COMPOSE_FIELD', `composition/overrides/${path}/${key}`, 'Expected integer from 1 to 16');
+      if (value.scale !== undefined && !SCALE_NAMES.includes(value.scale as typeof SCALE_NAMES[number]))
+        fail('COMPOSE_FIELD', `composition/overrides/${path}/scale`, 'Unknown matrix scale');
+      overrides[path] = value;
+    }
+  }
   const limits: Limits = { ...DEFAULT_LIMITS, ...(options.limits ?? {}) };
+  for (const [key, value] of Object.entries(limits)) {
+    if (!Number.isSafeInteger(value) || value < 1 || value > DEFAULT_LIMITS[key as keyof Limits])
+      fail('COMPOSE_LIMIT', `limits/${key}`, 'Limits must be positive integers within the default ceiling');
+  }
 
   // ---- component definitions (stdlib first, user definitions override) ----
   const defs: Record<string, CompDef> = {};
@@ -1111,11 +1185,11 @@ export function compileComposition(raw: unknown, options: { limits?: ComposeLimi
   }
   const rootEnv: Env = { vars };
 
-  const ctx: Ctx = { theme, defs, limits, connectors: [], instances: 0, stack: [] };
+  const ctx: Ctx = { theme, defs, limits, connectors: [], instances: 0, work: 0, depth: 0, stack: [], overrides };
   const built = buildNode(root, rootEnv, '', 'root', 'composition', ctx);
   if (!built) fail('COMPOSE_ROOT', 'composition/root', 'root evaluated to nothing');
 
-  const index: AnchorIndex = { byPath: new Map(), byName: new Map() };
+  const index: AnchorIndex = { byPath: new Map(), byName: new Map(), matrices: new Set() };
   const nodeShapes: Shape[] = [];
   flatten(built, 0, 0, built.seg, nodeShapes, index);
 
@@ -1171,7 +1245,8 @@ export function compileComposition(raw: unknown, options: { limits?: ComposeLimi
   const scene = emitScene(width, height, all);
   return {
     scene,
-    stats: { instances: ctx.instances, shapes: all.length, elements: scene.elements.length, connectors: ctx.connectors.length, compileMs: Date.now() - started },
+    semanticIds: Object.fromEntries([...index.byPath.keys()].map(path => [path, index.matrices.has(path) ? 'matrix' : path])),
+    stats: { work: ctx.work, instances: ctx.instances, shapes: all.length, elements: scene.elements.length, connectors: ctx.connectors.length, compileMs: Date.now() - started },
     ...(raw.caption !== undefined ? { caption: resolveString(raw.caption, rootEnv, 'composition/caption') } : {}),
     ...(raw.note !== undefined ? { note: resolveString(raw.note, rootEnv, 'composition/note') } : {}),
     ...(raw.label !== undefined ? { label: resolveString(raw.label, rootEnv, 'composition/label') } : {}),

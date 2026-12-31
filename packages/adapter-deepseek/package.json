@@ -11,6 +11,7 @@
     "./plugin": "./src/plugin.ts"
   },
   "dependencies": {
+    "@rcp/intent": "workspace:*",
     "@rcp/clipboard": "workspace:*",
     "@rcp/components": "workspace:*",
     "@rcp/core": "workspace:*",

@@ -1,5 +1,5 @@
 import { collectIdentifiers, parseExpression, type AstNode } from '@rcp/runtime';
-import type { Json, RcpDocument } from '@rcp/protocol';
+import type { CompositionSource, Json, RcpDocument } from '@rcp/protocol';
 
 function newId(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
@@ -65,6 +65,10 @@ export function remapDocumentIds(doc: RcpDocument, opts: { newDocumentId?: strin
       })),
       props: (() => {
         const props = structuredClone(n.props) as Record<string, Json>;
+        if (props.compositionSource) {
+          const source = props.compositionSource as unknown as CompositionSource;
+          source.bindings = Object.fromEntries(Object.entries(source.bindings).map(([param, variable]) => [param, get(varMap, variable)]));
+        }
         if (typeof props.objectId === 'string' && nodeMap.has(props.objectId)) props.objectId = get(nodeMap, props.objectId);
         if (Array.isArray(props.blocks)) {
           props.blocks = props.blocks.map(b => b && typeof b === 'object' && !Array.isArray(b) && typeof (b as Record<string, Json>).objectId === 'string' && nodeMap.has((b as Record<string, Json>).objectId as string)

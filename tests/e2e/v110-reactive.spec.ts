@@ -1,0 +1,31 @@
+import { readFileSync } from 'node:fs';
+import { expect, test } from '@playwright/test';
+import { compileIntent } from '@rcp/intent';
+import { encodeContextToken } from '@rcp/clipboard';
+
+test('reactive shared basis updates in the same workspace', async ({ page }) => {
+  test.setTimeout(120000);
+  const { document } = await compileIntent(readFileSync('examples/compositions/06-reactive-shared-basis.yaml', 'utf8'));
+  await page.goto(`/#${encodeContextToken(document)}`);
+  await page.getByRole('button', { name: '导入画布' }).click();
+  const diagram = page.locator('[data-node-type="diagram.vector"]');
+  await expect(diagram).toBeVisible();
+  await expect(diagram.locator('svg text')).toContainText(['J1', 'J2', 'J3', 'A1', 'A2']);
+  const sources = page.getByRole('slider', { name: '源数量' });
+  const targets = page.getByRole('slider', { name: '目标数量' });
+  await sources.focus(); await sources.press('End');
+  await targets.focus(); await targets.press('End');
+  await page.locator('[data-node-type="control.select"] select').selectOption('column');
+  await expect(diagram.locator('svg text')).toContainText(['J5', 'A4']);
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  await page.reload();
+  await page.locator('[data-doc-id]', { hasText: '响应式共享一阶响应基' }).getByRole('button', { name: 'Open' }).click();
+  await expect(page.locator('[data-node-type="diagram.vector"] svg text')).toContainText(['J5', 'A4']);
+  await page.getByRole('button', { name: 'Layers', exact: true }).click();
+  await page.locator('[data-layer-id$="-diagram"]').click({ timeout: 10000 });
+  await page.getByRole('button', { name: 'Inspector', exact: true }).click();
+  await expect(page.getByLabel('Matrix component')).toBeVisible();
+  await page.getByLabel('Matrix rows').fill('2');
+  await page.getByRole('button', { name: 'Apply composition parameters' }).click();
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+});
