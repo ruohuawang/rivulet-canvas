@@ -31,9 +31,32 @@ const views = list(object({ id, type: { type: 'string', enum: ['metric', 'functi
   scene: VECTOR_SCENE_SCHEMA, weightsFrom: id, style: { enum: ['bar', 'line'] }, text: str }, ['id', 'type']), 200);
 const contentFields = { layout, groups, nodes, edges, controls, compute, views };
 
+// Compositional graphics (Core): a declarative node tree plus optional component definitions,
+// variables, top-level connectors and text blocks around the rendered figure.
+const composition = {
+  type: 'object',
+  description: 'Compositional graphics document. root is a Core node tree (primitives rect/ellipse/text/math/line/arrow/path/space; layout row/column/grid/stack/overlay/box/group/merge/arrange; map/repeat/use/transform/place/connect). Standard library components matrix, tensor, vector_space, layer_stack, operator_flow and matrix_relation are available through use.',
+  properties: {
+    root: { type: 'object', description: 'Root node. Example: { row: { gap: 24, children: [...] } }.' },
+    define: { type: 'object', additionalProperties: true, description: 'Component definitions: name -> {params, defaults, let, body}.' },
+    connects: { type: 'array', items: { type: 'object' }, description: 'Top-level connectors: {from: "A.right", to: "B.left", route: "orthogonal"|"straight"|"curve", label?}.' },
+    vars: { type: 'object', additionalProperties: true, description: 'Named values available to root and connectors as $name.' },
+    theme: { type: 'string', enum: ['paper', 'mist', 'dark'] },
+    heading: { type: 'string', description: 'Figure heading rendered inside the scene.' },
+    margin: { type: 'number' },
+    background: { type: 'boolean' },
+    caption: { type: 'string', description: 'Markdown text block placed before the figure.' },
+    note: { type: 'string', description: 'Markdown text block placed after the figure.' },
+    label: { type: 'string' },
+    description: { type: 'string' },
+  },
+  required: ['root'],
+};
+
 /** Flat V1 is canonical. The compiler also accepts an unambiguous content wrapper. */
 export const INTENT_DOCUMENT_V1_SCHEMA = object({
   drawing: DRAWING_SCHEMA,
+  composition,
   version: { type: 'integer', enum: [1] }, title: { type: 'string', minLength: 1, maxLength: 512 },
   description: str, theme: { type: 'string', enum: ['mist', 'paper', 'midnight', 'blueprint'] },
   ...contentFields, content: { ...object(contentFields), description: 'Optional compatibility wrapper; prefer fields directly on the intent.' },

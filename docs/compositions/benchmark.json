@@ -1,0 +1,42 @@
+{
+  "benchmark": "Jacobian Lite composition vs per-cell vector_diagram",
+  "measuredAt": "2026-12-31T02:25:01.604Z",
+  "platform": "win32",
+  "node": "v22.23.4",
+  "lite": {
+    "lines": 55,
+    "bytes": 2150,
+    "elements": 179,
+    "scene": [
+      602,
+      398
+    ]
+  },
+  "legacy": {
+    "bytes": 21268,
+    "elements": 179,
+    "format": "JSON intent with one vector_diagram view and explicit per-cell scene"
+  },
+  "payloadReductionPct": 89.9,
+  "toolCalls": 1,
+  "tool": "canvas_create_intent",
+  "repairCalls": 0,
+  "compileMs": {
+    "samples": [
+      19.9,
+      22.7,
+      102.7
+    ],
+    "median": 22.7
+  },
+  "firstVisibleMs": {
+    "samples": [
+      224.9,
+      233.6,
+      410.7
+    ],
+    "median": 233.6,
+    "note": "import click → diagram.vector svg visible in standalone workspace (headless Chrome, local dev server)"
+  },
+  "realModelE2E": "NOT RUN (no model credentials used; only local compile/render path measured)"
+}

@@ -6,6 +6,8 @@ const common = {
   fill: color, stroke: color, strokeWidth: { type: 'number', minimum: 0, maximum: 20 },
   opacity: { type: 'number', minimum: 0, maximum: 1 },
   dash: { type: 'boolean' }, arrow: { type: 'boolean' },
+  /** Clockwise rotation in degrees around the element's visual centre. */
+  rotation: { type: 'number', minimum: -360, maximum: 360 },
 };
 const shape = (type: string, fields: Record<string, unknown>, required: string[]) => ({
   type: 'object', additionalProperties: false,
@@ -16,7 +18,7 @@ export const VECTOR_SCENE_SCHEMA = {
   properties: {
     width: { type: 'number', minimum: 40, maximum: 4000 },
     height: { type: 'number', minimum: 40, maximum: 4000 },
-    elements: { type: 'array', maxItems: 400, items: { oneOf: [
+    elements: { type: 'array', maxItems: 4000, items: { oneOf: [
       shape('path', { d: { type: 'string', minLength: 2, maxLength: 8192, pattern: '^[Mm][MmLlHhVvCcSsQqTtAaZz0-9+.,\\s-]+$' } }, ['d']),
       shape('line', { x1: coordinate, y1: coordinate, x2: coordinate, y2: coordinate,
         weightIndex: { type: 'integer', minimum: 0, maximum: 199 } }, ['x1', 'y1', 'x2', 'y2']),
@@ -25,7 +27,9 @@ export const VECTOR_SCENE_SCHEMA = {
       shape('mesh', { points: { type: 'array', items: point, minItems: 9, maxItems: 9 },
         rows: { type: 'integer', minimum: 1, maximum: 30 }, cols: { type: 'integer', minimum: 1, maximum: 30 } }, ['points', 'rows', 'cols']),
       shape('text', { x: coordinate, y: coordinate, text: { type: 'string', maxLength: 500 },
-        fontSize: { type: 'number', minimum: 8, maximum: 96 }, anchor: { enum: ['start', 'middle', 'end'] } }, ['x', 'y', 'text']),
+        fontSize: { type: 'number', minimum: 8, maximum: 96 }, anchor: { enum: ['start', 'middle', 'end'] },
+        weight: { type: 'number', minimum: 100, maximum: 900 }, italic: { type: 'boolean' },
+        font: { enum: ['sans', 'serif', 'mono'] } }, ['x', 'y', 'text']),
     ] } },
   },
 };
@@ -35,7 +39,9 @@ export type VectorElement = {
   d?: string; x?: number; y?: number; x1?: number; y1?: number; x2?: number; y2?: number;
   width?: number; height?: number; radius?: number; cx?: number; cy?: number; rx?: number; ry?: number;
   text?: string; fontSize?: number; anchor?: 'start' | 'middle' | 'end';
+  weight?: number; italic?: boolean; font?: 'sans' | 'serif' | 'mono';
   fill?: string; stroke?: string; strokeWidth?: number; opacity?: number; dash?: boolean; arrow?: boolean;
+  rotation?: number;
   points?: number[][]; rows?: number; cols?: number;
   weightIndex?: number;
 };

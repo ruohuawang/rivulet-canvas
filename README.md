@@ -4,6 +4,8 @@
 
 Rivulet Canvas 是一个本地运行的交互画布。你可以在 DeepSeek Harness 的对话中生成图表、流程图和参数实验，拖动控件观察结果，也可以打开独立画布继续查看和编辑。
 
+**1.0.9 更新：** 新增**组合图形（composition）**：在 intent 中用一份声明式 `composition` 描述整幅图——布局容器、`map`/`repeat` 重复、锚点与连接线、`define`/`use` 组件，以及 `matrix`、`tensor`、`vector_space`、`layer_stack`、`operator_flow`、`matrix_relation` 六个标准库组件。它和普通图形走同一编译器与渲染器（没有专用渲染分支），支持真实数值色标与固定种子的 illustrative 数据；改动源/目标数量、形状或方向会自动重排。示例见 [docs/COMPOSING-DIAGRAMS.md](docs/COMPOSING-DIAGRAMS.md) 与 `examples/compositions/`，完整语言参考见 [composition.md](skills/rivulet-canvas/references/composition.md)。
+
 **1.0.8 更新：** 创建画布后默认继续正常回答。内嵌控件提交会检查范围、步长、枚举和计算变量权限，并使用绑定 DSH SessionId 与文档 ID 的短期访问凭据（凭据不来自宿主背书的会话身份，见 [DSH 集成说明](docs/DSH-1.0.8.md)）。画布显示在 DSH 回合末尾，避免随工作详情折叠；重复安装不会产生重复插件注册，并可使用回滚脚本恢复已保留的旧版本。
 
 ## 快速安装 · DSH 插件页面
@@ -67,7 +69,7 @@ dsh plugin --profile <name> add "https://github.com/ruohuawang/rivulet-canvas.gi
 ## Windows 安装
 
 1. 准备 Node.js 20.19 或更高版本、pnpm 和 DeepSeek Harness 0.3.0-rc.5 或更高版本。打开 PowerShell，分别运行 `node --version`、`npm --version` 和 `dsh --version`，确认命令可用。
-2. 打开 [Verify canvas 构建列表](https://github.com/ruohuawang/rivulet-canvas/actions/workflows/verify.yml)，选择最近一次成功的运行。在 Artifacts 下载 `rivulet-canvas-v1.0.8`（文件 `rivulet-canvas-v1.0.8.zip`）。
+2. 打开 [Verify canvas 构建列表](https://github.com/ruohuawang/rivulet-canvas/actions/workflows/verify.yml)，选择最近一次成功的运行。在 Artifacts 下载 `rivulet-canvas-v1.0.9`（文件 `rivulet-canvas-v1.0.9.zip`）。
 3. 将 ZIP **全部直接解压**到固定目录：这是扁平 ZIP，`Install-RivuletCanvas.cmd`、cli.mjs、`plugin/`、`skills/` 都在根目录，不要再套一层 `rivulet-canvas/` 子目录。找到 `Install-RivuletCanvas.cmd` 和 `README-安装使用.md`，保留发行目录里的全部文件。
 4. 关闭旧的 DSH Web 窗口，双击 `Install-RivuletCanvas.cmd` 安装插件。安装器通过 `dsh plugin --profile web add <tarball>` 注册打包后的 `plugin/`，并启动本地服务。安装完成后运行 `Open-Host-RivuletCanvas.cmd`，打开加载画布插件的 DSH Web。
 

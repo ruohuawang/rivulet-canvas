@@ -1,0 +1,98 @@
+version: 1
+title: 自动微分计算图
+description: 使用自定义组件、分支与汇聚连接及数学标签绘制前向与反向计算图。
+composition:
+  heading: 自动微分计算图：L = (σ(wx + b) − y)² 的前向与反向
+  caption: 前向（上）依次计算 a = w·x、z = a + b、h = σ(z)、L = (h − y)²；反向（下）沿计算图逆序应用链式法则，梯度在 z 处分叉到 w、b、x 三个输入。
+  note: 反向公式：∂L/∂h = 2(h − y)，∂L/∂z = ∂L/∂h · h(1 − h)，∂L/∂w = ∂L/∂z · x，∂L/∂b = ∂L/∂z，∂L/∂x = ∂L/∂z · w。示意图形（illustrative），不含具体数值。
+  define:
+    var_node:
+      description: 圆角变量 / 中间量节点，标签使用 math 图元。
+      params: [label, color, w, h]
+      defaults: { color: blue, w: 78, h: 38 }
+      body:
+        group:
+          padding: 0
+          frame: { fill: card, stroke: $color, strokeWidth: 1.4, radius: 12 }
+          children:
+            overlay:
+              size: ['$w', '$h']
+              align: center
+              children:
+                - math: { value: $label, size: 15, color: ink, align: center }
+    op_node:
+      description: 圆形算子节点。
+      params: [label, color]
+      defaults: { color: teal }
+      body:
+        group:
+          padding: 0
+          frame: { fill: $color, stroke: none, radius: 21 }
+          children:
+            overlay:
+              size: [42, 42]
+              align: center
+              children:
+                - math: { value: $label, size: 19, color: white, align: center, weight: 700 }
+  root:
+    column:
+      gap: 58
+      align: center
+      children:
+        - row:
+            gap: 20
+            align: center
+            children:
+              - { id: x, use: var_node, args: { label: x, color: blue } }
+              - { id: mul1, use: op_node, args: { label: "×", color: teal } }
+              - { id: a, use: var_node, args: { label: "a = w·x", color: muted, w: 94 } }
+              - { id: add1, use: op_node, args: { label: "+", color: teal } }
+              - { id: z, use: var_node, args: { label: "z = a + b", color: muted, w: 106 } }
+              - { id: sig, use: op_node, args: { label: "σ", color: teal } }
+              - { id: h, use: var_node, args: { label: "h = σ(z)", color: muted, w: 94 } }
+              - { id: sub, use: op_node, args: { label: "−", color: teal } }
+              - { id: L, use: var_node, args: { label: "L = (h − y)²", color: orange, w: 116 } }
+        - row:
+            gap: 34
+            align: center
+            children:
+              - { id: w, use: var_node, args: { label: w, color: blue } }
+              - { id: b, use: var_node, args: { label: b, color: blue } }
+              - { id: y, use: var_node, args: { label: y, color: blue } }
+        - row:
+            gap: 22
+            align: center
+            children:
+              - { id: gw, use: var_node, args: { label: "∂L/∂w", color: purple, w: 86 } }
+              - { id: gwop, use: op_node, args: { label: "·x", color: purple } }
+              - { id: gz, use: var_node, args: { label: "∂L/∂z", color: purple, w: 82 } }
+              - { id: gsig, use: op_node, args: { label: "×", color: purple } }
+              - { id: gh, use: var_node, args: { label: "∂L/∂h", color: purple, w: 86 } }
+        - row:
+            gap: 26
+            align: center
+            children:
+              - { id: gx, use: var_node, args: { label: "∂L/∂x", color: purple, w: 86 } }
+              - { id: gxop, use: op_node, args: { label: "·w", color: purple } }
+              - { id: gb, use: var_node, args: { label: "∂L/∂b", color: purple, w: 86 } }
+        # ---- forward data flow ----
+        - connect: { from: x.right, to: mul1.left, route: straight, color: muted, width: 1.6, stub: 4 }
+        - connect: { from: mul1.right, to: a.left, route: straight, color: muted, width: 1.6, stub: 4 }
+        - connect: { from: a.right, to: add1.left, route: straight, color: muted, width: 1.6, stub: 4 }
+        - connect: { from: add1.right, to: z.left, route: straight, color: muted, width: 1.6, stub: 4 }
+        - connect: { from: z.right, to: sig.left, route: straight, color: muted, width: 1.6, stub: 4 }
+        - connect: { from: sig.right, to: h.left, route: straight, color: muted, width: 1.6, stub: 4 }
+        - connect: { from: h.right, to: sub.left, route: straight, color: muted, width: 1.6, stub: 4 }
+        - connect: { from: sub.right, to: L.left, route: straight, color: muted, width: 1.6, stub: 4 }
+        - connect: { from: w.top, to: mul1.bottom, route: orthogonal, color: blue, width: 1.6, stub: 12 }
+        - connect: { from: b.top, to: add1.bottom, route: orthogonal, color: blue, width: 1.6, stub: 12 }
+        - connect: { from: y.top, to: sub.bottom, route: orthogonal, color: blue, width: 1.6, stub: 12 }
+        # ---- backward gradient flow ----
+        - connect: { from: L.bottom, to: gh.top, route: orthogonal, color: purple, width: 1.8, stub: 12, label: 反向, labelColor: purple, labelSize: 12, labelOffset: [0, -9] }
+        - connect: { from: gh.left, to: gsig.right, route: straight, color: purple, width: 1.8, stub: 4 }
+        - connect: { from: gsig.left, to: gz.right, route: straight, color: purple, width: 1.8, stub: 4 }
+        - connect: { from: gz.left, to: gwop.right, route: straight, color: purple, width: 1.8, stub: 4 }
+        - connect: { from: gwop.left, to: gw.right, route: straight, color: purple, width: 1.8, stub: 4 }
+        - connect: { from: gz.bottom, to: gxop.top, route: orthogonal, color: purple, width: 1.8, stub: 10 }
+        - connect: { from: gxop.left, to: gx.right, route: straight, color: purple, width: 1.8, stub: 4 }
+        - connect: { from: gz.bottom, to: gb.top, route: orthogonal, color: purple, width: 1.8, stub: 10, label: "∂L/∂b", labelColor: purple, labelSize: 12, labelOffset: [0, -8] }

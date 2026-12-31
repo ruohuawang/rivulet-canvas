@@ -56,7 +56,7 @@ export interface NormalizedIntent {
 
 const THEMES = new Set(['mist', 'paper', 'midnight', 'blueprint']);
 const DIRECTIONS = new Set(['LR', 'TB', 'dashboard']);
-const ROOT_KEYS = new Set(['version', 'title', 'description', 'theme', 'layout', 'groups', 'nodes', 'edges', 'controls', 'compute', 'views']);
+const ROOT_KEYS = new Set(['version', 'title', 'description', 'theme', 'layout', 'groups', 'nodes', 'edges', 'controls', 'compute', 'views', 'composition']);
 const GROUP_KEYS = new Set(['id', 'label', 'description', 'parent']);
 const NODE_KEYS = new Set(['id', 'label', 'description', 'group', 'kind', 'width', 'height', 'locked', 'x', 'y']);
 const EDGE_KEYS = new Set(['id', 'from', 'to', 'label', 'kind']);

@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, lstatSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   capabilityKeyPath, capabilityKeyStatus, capabilityStoreDir, capabilityTtlMs, canvasCapability,
   clearKeyCache, ensureStoreDir, rotateCapabilityKey, validCanvasCapability,
@@ -62,6 +62,21 @@ describe('versioned canvas capability', () => {
     expect(capabilityTtlMs()).toBe(24 * 60 * 60 * 1000);
   });
 
+  it('rejects a history reload 24h after issuance and renews only with a host-issued token for the same session', () => {
+    const issuedAt = 5_000_000;
+    const token = canvasCapability('session-1', 'doc-1', issuedAt);
+    const dayLater = issuedAt + 24 * 60 * 60 * 1000;
+    expect(validCanvasCapability('session-1', 'doc-1', token, dayLater - 1)).toBe(true);
+    expect(validCanvasCapability('session-1', 'doc-1', token, dayLater)).toBe(false);
+    // A token minted for another session (or another document) never unlocks this history reload.
+    expect(validCanvasCapability('session-1', 'doc-1', canvasCapability('session-2', 'doc-1', dayLater), dayLater)).toBe(false);
+    expect(validCanvasCapability('session-1', 'doc-1', canvasCapability('session-1', 'doc-2', dayLater), dayLater)).toBe(false);
+    // Renewal is a fresh host-issued capability bound to the same (session, document); the expired token stays dead.
+    const renewed = canvasCapability('session-1', 'doc-1', dayLater);
+    expect(validCanvasCapability('session-1', 'doc-1', renewed, dayLater)).toBe(true);
+    expect(validCanvasCapability('session-1', 'doc-1', token, dayLater)).toBe(false);
+  });
+
   it('invalidates all previously issued tokens on key rotation (and external rotation)', () => {
     const first = capabilityKeyStatus();
     const oldToken = canvasCapability('session-1', 'doc-1');
@@ -115,6 +130,24 @@ describe('versioned canvas capability', () => {
       expect(statSync(dir).mode & 0o077).toBe(0);
       expect(rotateCapabilityKey().acl.detail).toBe('posix-mode-0600');
     }
+  });
+
+  it('warns explicitly when the Windows ACL cannot be applied and reports the failure branch', () => {
+    if (process.platform !== 'win32') return;
+    const originalPath = process.env.PATH;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      process.env.PATH = ''; // icacls is no longer resolvable
+      const result = rotateCapabilityKey();
+      expect(result.acl.ok).toBe(false);
+      expect(result.acl.detail).toMatch(/icacls failed/);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('WARNING: could not restrict the Windows ACL'));
+    } finally {
+      process.env.PATH = originalPath;
+      warn.mockRestore();
+    }
+    // With icacls reachable again the next rotation hardens the key and clears the warning state.
+    expect(rotateCapabilityKey().acl.ok).toBe(true);
   });
 
   it('refuses symlink key files and symlink store directories when symlinks are available', () => {

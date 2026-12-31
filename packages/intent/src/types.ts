@@ -158,6 +158,8 @@ export type IntentView = IntentFunctionPlotView | IntentLineChartView | IntentMe
 export interface IntentDocumentV1 {
   version: 1;
   drawing?: import('./drawing').Drawing;
+  /** Compositional graphics document (Core/Lite). Compiled into a vector_diagram view plus optional text blocks. */
+  composition?: Record<string, unknown>;
   title: string;
   description?: string;
   theme?: IntentTheme;

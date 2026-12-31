@@ -1,5 +1,6 @@
 import { IntentError } from './types';
 import { expandDrawing } from './drawing';
+import { compileComposition, ComposeError } from './compose';
 
 const CONTENT_FIELDS = new Set(['layout', 'groups', 'nodes', 'edges', 'controls', 'compute', 'views']);
 const record = (value: unknown): value is Record<string, unknown> =>
@@ -9,10 +10,39 @@ function invalid(path: string, message: string): never {
   throw new IntentError(message, [{ code: 'INTENT_AMBIGUOUS_CONTENT', severity: 'error', path, message }]);
 }
 
+function expandComposition(raw: unknown, title: string): Pick<import('./types').IntentDocumentV1, 'views' | 'layout'> {
+  try {
+    const compiled = compileComposition(raw);
+    const views: NonNullable<import('./types').IntentDocumentV1['views']> = [];
+    if (compiled.caption) views.push({ id: 'caption', type: 'text_block', text: compiled.caption });
+    views.push({ id: 'diagram', type: 'vector_diagram', label: compiled.label ?? title, scene: compiled.scene });
+    if (compiled.note) views.push({ id: 'note', type: 'text_block', text: compiled.note });
+    return { views, layout: { direction: 'dashboard', columns: 1 } };
+  } catch (error) {
+    if (error instanceof ComposeError) {
+      throw new IntentError(error.message, [{
+        code: error.code, severity: 'error', path: error.path, message: error.message, ...(error.hint ? { hint: error.hint } : {}),
+      }], error.code);
+    }
+    throw error;
+  }
+}
+
 /** Normalize unambiguous alternate shapes before strict validation. Input is a parsed JSON value. */
 export function normalizeIntent(value: unknown): unknown {
   if (!record(value)) return value;
   const result = { ...value };
+  if (result.composition !== undefined) {
+    if (result.content !== undefined || result.drawing !== undefined || [...CONTENT_FIELDS].some(key => key !== 'layout' && result[key] !== undefined)) {
+      invalid('/composition', 'Use composition alone or supply explicit nodes and views');
+    }
+    const expanded = expandComposition(result.composition, typeof result.title === 'string' ? result.title : 'Composition');
+    if (record(result.layout) && result.layout.nodeGap !== undefined) {
+      expanded.layout = { ...expanded.layout, nodeGap: result.layout.nodeGap as number };
+    }
+    delete result.composition;
+    return { theme: 'paper', ...result, ...expanded };
+  }
   if (result.drawing !== undefined) {
     if (result.content !== undefined || [...CONTENT_FIELDS].some(key => key !== 'layout' && result[key] !== undefined)) {
       invalid('/drawing', 'Use drawing alone or supply explicit nodes and views');

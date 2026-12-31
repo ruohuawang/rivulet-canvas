@@ -1,6 +1,6 @@
 ---
 name: rivulet-canvas
-description: Create, edit and inspect interactive Rivulet Canvas documents from the user's current request. Use when the user asks for a diagram, flowchart, chart, interactive control or parameter experiment, mathematical or conceptual diagram, or to view/edit/export an existing canvas. Generate a new intent for each new canvas.
+description: Create, edit and inspect interactive Rivulet Canvas documents from the user's current request. Use when the user asks for a diagram, flowchart, chart, interactive control or parameter experiment, mathematical or conceptual diagram, matrix/tensor/operator-graph or other compositional figure, or to view/edit/export an existing canvas. Generate a new intent for each new canvas.
 ---
 
 # Rivulet Canvas
@@ -8,6 +8,7 @@ description: Create, edit and inspect interactive Rivulet Canvas documents from 
 ## When to use
 
 - The user asks for an interactive diagram, flowchart, chart, dashboard, parameter experiment, or visual explanation that can be adjusted with sliders/controls.
+- The user asks for a compositional figure — matrices/heat-maps, tensor slices, vector spaces, layer stacks, operator flows, grouped or repeated panels, anchored connectors, annotated graphs. Use one `composition` block (see `references/composition.md`), not hand-written per-cell coordinates.
 - The user asks to inspect, edit, annotate, export, or import an existing Rivulet Canvas document.
 - Do not use for plain text answers, ordinary code, or static images that do not need an interactive canvas.
 
@@ -25,11 +26,12 @@ Check the tools actually exposed by the current host before promising rendering.
 
 1. Identify the host's capability in the matrix above and state the rendering path accurately. Never claim native interactive rendering for a host that only supports CLI/MCP or text.
 2. Generate a complete, new intent directly from the user's request in one pass. Set `presentation: inline` when the user wants the canvas in a DSH conversation. Include all requested labels, controls, computations and views in the first call. Never create a test or placeholder canvas and rename it later. Label assumptions clearly when data is missing.
+   - For repeated or anchored figures, put a single `composition` block in the intent (Core ops, `map`/`repeat`, `use` of the six stdlib components, `connect`). It compiles to one `vector_diagram` view; mark illustrative values in `note` and pass real values through `values` with an explicit scale `domain`.
 3. With native tools, call `canvas_create_intent` once; use `finishTurn` only when explicitly ending the turn and `continueAfterCreate` only for requested follow-up work, never both. After a successful inline result the canvas is already rendered at the turn tail: respond normally and summarize, without calling `canvas_read`, `canvas_export`, `canvas_patch`, shell or file tools, opening a browser, or taking screenshots unless the user explicitly asks for another action.
 4. With CLI/MCP, pass the intent to `create-intent` (stdin or a file you explicitly create) or the MCP tool, then surface the returned `workspaceUrl` if the user needs to open the workspace. Never assume a file already exists.
 5. For edits to an existing canvas, read the shared document and propose a patch against its current revision. Respect preview and approval requirements; never replace an existing document to apply an edit.
 6. If validation fails, repair only the reported fields/paths using the tool diagnostics and retry once. Do not discover schemas by reading local example documents, drafts, `.build` inspection files, or guessed file paths; use the schema provided by the host.
-7. For intent DSL and schema details, consult `references/quickstart.md`, `references/flow.md`, `references/dynamic.md`, `references/protocol.md`, `references/api.md`, and `references/advanced.md` only when a reference is needed; do not load example assets to invent a template.
+7. For intent DSL and schema details, consult `references/quickstart.md`, `references/flow.md`, `references/dynamic.md`, `references/protocol.md`, `references/api.md`, `references/advanced.md`, and `references/composition.md` (composition Core/Lite schema, anchors, stdlib, limits, errors) only when a reference is needed; do not load example assets to invent a template.
 
 ## Security rules
 

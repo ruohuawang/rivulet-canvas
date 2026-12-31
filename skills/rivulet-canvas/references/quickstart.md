@@ -2,7 +2,7 @@
 
 ## 1. Build or obtain the distribution
 
-- Downloadable ZIP: in the Actions run page, open **Artifacts → `rivulet-canvas-v1.0.8`** and download `rivulet-canvas-v1.0.8.zip`. The archive is flat: `cli.mjs`, `plugin/`, `skills/`, and `Install-RivuletCanvas.cmd` are at the ZIP root with no nested `rivulet-canvas/` wrapper; extract it directly into your target directory.
+- Downloadable ZIP: in the Actions run page, open **Artifacts → `rivulet-canvas-v1.0.9`** and download `rivulet-canvas-v1.0.9.zip`. The archive is flat: `cli.mjs`, `plugin/`, `skills/`, and `Install-RivuletCanvas.cmd` are at the ZIP root with no nested `rivulet-canvas/` wrapper; extract it directly into your target directory.
 - Reproducible local build (Node.js >= 20.19, pnpm 12.30.1):
 
 ```bash

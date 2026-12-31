@@ -1,0 +1,128 @@
+version: 1
+title: Tucker 张量分解
+description: 使用自定义组件、张量堆叠与关系连接绘制 Tucker 分解。
+composition:
+  heading: "Tucker 分解：𝒳 ≈ 𝒢 ×₁ A ×₂ B ×₃ C"
+  caption: 三阶张量 𝒳 ∈ ℝ⁴ˣ³ˣ³ 分解为核心张量 𝒢 ∈ ℝ²ˣ²ˣ² 与三个因子矩阵 A（4×2）、B（3×2）、C（3×2）的模乘。
+  note: 示意图形（illustrative）：切片与因子矩阵为固定种子生成的示意值；真实 Tucker 分解需由 HOSVD 等数值算法求解。
+  define:
+    fiber_tensor:
+      description: 带数学标签的张量切片堆叠（tensor + column + math）。
+      params: [slices, label, offset, cell, gap, scale, showValues, fontSize]
+      defaults: { offset: [15, -10], cell: 14, gap: 2.5, scale: muted, showValues: false, fontSize: 8 }
+      body:
+        column:
+          gap: 10
+          align: center
+          children:
+            - use: tensor
+              args:
+                slices: $slices
+                offset: $offset
+                cell: $cell
+                gap: $gap
+                scale: $scale
+                showValues: $showValues
+                fontSize: $fontSize
+            - math: { value: $label, size: 16, align: center }
+    labeled_matrix:
+      description: 带数学标签的矩阵（matrix + column + math）。
+      params: [label, rows, cols, seed, values, showValues, cell, gap, scale, domain, digits, fontSize]
+      defaults: { values: null, showValues: false, cell: 22, gap: 3, scale: muted, domain: null, digits: 2, fontSize: 8 }
+      body:
+        column:
+          gap: 6
+          align: center
+          children:
+            - use: matrix
+              args:
+                rows: $rows
+                cols: $cols
+                values: $values
+                seed: $seed
+                cell: $cell
+                gap: $gap
+                scale: $scale
+                domain: $domain
+                showValues: $showValues
+                digits: $digits
+                fontSize: $fontSize
+            - math: { value: $label, size: 15, align: center }
+  root:
+    row:
+      gap: 100
+      align: center
+      children:
+        - id: X
+          use: fiber_tensor
+          args:
+            label: "𝒳 ∈ ℝ⁴ˣ³ˣ³"
+            cell: 14
+            slices:
+              - { rows: 4, cols: 3, seed: 41 }
+              - { rows: 4, cols: 3, seed: 42 }
+              - { rows: 4, cols: 3, seed: 43 }
+        - id: G
+          use: fiber_tensor
+          args:
+            label: "𝒢 ∈ ℝ²ˣ²ˣ²"
+            cell: 20
+            offset: [12, -8]
+            slices:
+              - { rows: 2, cols: 2, seed: 51 }
+              - { rows: 2, cols: 2, seed: 52 }
+              - { rows: 2, cols: 2, seed: 53 }
+        - column:
+            gap: 26
+            align: center
+            children:
+              - id: A
+                use: labeled_matrix
+                args: { label: "A ∈ ℝ⁴ˣ²", rows: 4, cols: 2, seed: 61, cell: 22 }
+              - id: B
+                use: labeled_matrix
+                args: { label: "B ∈ ℝ³ˣ²", rows: 3, cols: 2, seed: 62, cell: 22 }
+              - id: C
+                use: labeled_matrix
+                args: { label: "C ∈ ℝ³ˣ²", rows: 3, cols: 2, seed: 63, cell: 22 }
+        - connect:
+            from: X.right
+            to: G.left
+            route: straight
+            arrow: false
+            color: ink
+            width: 1.8
+            label: "≈"
+            labelColor: ink
+            labelSize: 22
+            labelOffset: [0, -10]
+        - connect:
+            from: A.left
+            to: "G.right@0.22"
+            route: orthogonal
+            color: blue
+            width: 1.6
+            stub: 14
+            label: "×₁ A"
+            labelSize: 13
+            labelOffset: [48, -6]
+        - connect:
+            from: B.left
+            to: "G.right@0.5"
+            route: orthogonal
+            color: blue
+            width: 1.6
+            stub: 14
+            label: "×₂ B"
+            labelSize: 13
+            labelOffset: [48, -6]
+        - connect:
+            from: C.left
+            to: "G.right@0.78"
+            route: orthogonal
+            color: blue
+            width: 1.6
+            stub: 14
+            label: "×₃ C"
+            labelSize: 13
+            labelOffset: [48, -6]

@@ -55,15 +55,23 @@ export function capabilityKeyPath(): string {
 
 export function clearKeyCache(): void { cache = undefined; }
 
+const aclWarned = new Set<string>();
 export function applyAcl(target: string): { ok: boolean; detail: string } {
   if (process.platform !== 'win32') return { ok: true, detail: 'posix-mode-0600' };
   const user = process.env.USERNAME || os.userInfo().username;
   try {
     execFileSync('icacls', [target, '/inheritance:r', '/grant:r', `${user}:F`, 'SYSTEM:F'],
       { stdio: ['ignore', 'pipe', 'pipe'], timeout: 15000 });
+    aclWarned.delete(target);
     return { ok: true, detail: `icacls restricted to ${user} and SYSTEM (inheritance removed)` };
   } catch (e) {
-    return { ok: false, detail: `icacls failed: ${(e as Error).message}` };
+    const detail = `icacls failed: ${(e as Error).message}`;
+    // Explicit, non-fatal warning: the key is created with mode 0600, but the inherited Windows ACL was not replaced.
+    if (!aclWarned.has(target)) {
+      aclWarned.add(target);
+      console.warn(`[rivulet-canvas] WARNING: could not restrict the Windows ACL on ${target} (${detail}). The key file keeps its inherited permissions; run icacls manually or restrict the store directory.`);
+    }
+    return { ok: false, detail };
   }
 }
 const aclApplied = new Set<string>();
@@ -170,6 +178,7 @@ export function rotateCapabilityKey(): CapabilityKeyStatus {
   const key = randomBytes(KEY_BYTES);
   writeKeyFile(dir, key, true);
   aclApplied.delete(file);
+  aclWarned.delete(file);
   const acl = applyAcl(file);
   if (acl.ok) aclApplied.add(file);
   return { keyId: keyIdOf(key), acl };

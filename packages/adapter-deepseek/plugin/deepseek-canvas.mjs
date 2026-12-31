@@ -35,6 +35,7 @@ function capabilityStoreDir() {
 function clearKeyCache() {
   cache = void 0;
 }
+const aclWarned = /* @__PURE__ */ new Set();
 function applyAcl(target) {
   if (process.platform !== "win32") return { ok: true, detail: "posix-mode-0600" };
   const user = process.env.USERNAME || os.userInfo().username;
@@ -44,9 +45,15 @@ function applyAcl(target) {
       [target, "/inheritance:r", "/grant:r", `${user}:F`, "SYSTEM:F"],
       { stdio: ["ignore", "pipe", "pipe"], timeout: 15e3 }
     );
+    aclWarned.delete(target);
     return { ok: true, detail: `icacls restricted to ${user} and SYSTEM (inheritance removed)` };
   } catch (e) {
-    return { ok: false, detail: `icacls failed: ${e.message}` };
+    const detail = `icacls failed: ${e.message}`;
+    if (!aclWarned.has(target)) {
+      aclWarned.add(target);
+      console.warn(`[rivulet-canvas] WARNING: could not restrict the Windows ACL on ${target} (${detail}). The key file keeps its inherited permissions; run icacls manually or restrict the store directory.`);
+    }
+    return { ok: false, detail };
   }
 }
 const aclApplied = /* @__PURE__ */ new Set();
@@ -705,7 +712,7 @@ function requireCode$1() {
       else if (arg instanceof Name)
         code2.push(arg);
       else
-        code2.push(interpolate(arg));
+        code2.push(interpolate2(arg));
     }
     exports.addCodeArg = addCodeArg;
     function optimize(expr) {
@@ -744,7 +751,7 @@ function requireCode$1() {
       return c2.emptyStr() ? c1 : c1.emptyStr() ? c2 : str2`${c1}${c2}`;
     }
     exports.strConcat = strConcat;
-    function interpolate(x) {
+    function interpolate2(x) {
       return typeof x == "number" || typeof x == "boolean" || x === null ? x : safeStringify(Array.isArray(x) ? x.join(",") : x);
     }
     function stringify2(x) {
@@ -3566,7 +3573,7 @@ function requireCompile() {
     }
   }
   compile.compileSchema = compileSchema;
-  function resolveRef(root, baseId, ref2) {
+  function resolveRef2(root, baseId, ref2) {
     var _a2;
     ref2 = (0, resolve_1.resolveUrl)(this.opts.uriResolver, baseId, ref2);
     const schOrFunc = root.refs[ref2];
@@ -3583,7 +3590,7 @@ function requireCompile() {
       return;
     return root.refs[ref2] = inlineOrCompile.call(this, _sch);
   }
-  compile.resolveRef = resolveRef;
+  compile.resolveRef = resolveRef2;
   function inlineOrCompile(sch) {
     if ((0, resolve_1.inlineRef)(sch.schema, this.opts.inlineRefs))
       return sch.schema;
@@ -7422,11 +7429,11 @@ function requireFormat$1() {
         }
         function getFormat(fmtDef) {
           const code2 = fmtDef instanceof RegExp ? (0, codegen_1.regexpCode)(fmtDef) : opts.code.formats ? (0, codegen_1._)`${opts.code.formats}${(0, codegen_1.getProperty)(schema2)}` : void 0;
-          const fmt = gen.scopeValue("formats", { key: schema2, ref: fmtDef, code: code2 });
+          const fmt2 = gen.scopeValue("formats", { key: schema2, ref: fmtDef, code: code2 });
           if (typeof fmtDef == "object" && !(fmtDef instanceof RegExp)) {
-            return [fmtDef.type || "string", fmtDef.validate, (0, codegen_1._)`${fmt}.validate`];
+            return [fmtDef.type || "string", fmtDef.validate, (0, codegen_1._)`${fmt2}.validate`];
           }
-          return ["string", fmtDef, fmt];
+          return ["string", fmtDef, fmt2];
         }
         function validCondition() {
           if (typeof formatDef == "object" && !(formatDef instanceof RegExp) && formatDef.async) {
@@ -14523,7 +14530,7 @@ function requireParser() {
       }
     }
   }
-  class Parser {
+  class Parser2 {
     /**
      * @param onNewLine - If defined, called separately with the start position of
      *   each new line (in `parse()`, including the start of input).
@@ -15298,7 +15305,7 @@ function requireParser() {
       }
     }
   }
-  parser.Parser = Parser;
+  parser.Parser = Parser2;
   return parser;
 }
 var publicApi = {};
@@ -15669,7 +15676,9 @@ const common$1 = {
   strokeWidth: { type: "number", minimum: 0, maximum: 20 },
   opacity: { type: "number", minimum: 0, maximum: 1 },
   dash: { type: "boolean" },
-  arrow: { type: "boolean" }
+  arrow: { type: "boolean" },
+  /** Clockwise rotation in degrees around the element's visual centre. */
+  rotation: { type: "number", minimum: -360, maximum: 360 }
 };
 const shape = (type2, fields, required2) => ({
   type: "object",
@@ -15684,7 +15693,7 @@ const VECTOR_SCENE_SCHEMA = {
   properties: {
     width: { type: "number", minimum: 40, maximum: 4e3 },
     height: { type: "number", minimum: 40, maximum: 4e3 },
-    elements: { type: "array", maxItems: 400, items: { oneOf: [
+    elements: { type: "array", maxItems: 4e3, items: { oneOf: [
       shape("path", { d: { type: "string", minLength: 2, maxLength: 8192, pattern: "^[Mm][MmLlHhVvCcSsQqTtAaZz0-9+.,\\s-]+$" } }, ["d"]),
       shape("line", {
         x1: coordinate,
@@ -15705,7 +15714,10 @@ const VECTOR_SCENE_SCHEMA = {
         y: coordinate,
         text: { type: "string", maxLength: 500 },
         fontSize: { type: "number", minimum: 8, maximum: 96 },
-        anchor: { enum: ["start", "middle", "end"] }
+        anchor: { enum: ["start", "middle", "end"] },
+        weight: { type: "number", minimum: 100, maximum: 900 },
+        italic: { type: "boolean" },
+        font: { enum: ["sans", "serif", "mono"] }
       }, ["x", "y", "text"])
     ] } }
   }
@@ -15718,7 +15730,7 @@ class ExpressionError extends Error {
   }
 }
 const FORBIDDEN_IDENTIFIERS = /* @__PURE__ */ new Set(["eval", "Function", "import", "require", "constructor", "prototype", "__proto__", "window", "globalThis", "process", "this", "NaN", "Infinity"]);
-function tokenize$1(source) {
+function tokenize$2(source) {
   if (source.length > 8192) throw new ExpressionError("Expression exceeds 8192 character limit", "EXPR_TOO_LONG");
   const tokens = [];
   let i = 0;
@@ -15830,10 +15842,10 @@ const FUNCTION_NAMES = /* @__PURE__ */ new Set([
   "first",
   "last"
 ]);
-const DEFAULT_LIMITS = { maxDepth: 32, maxNodes: 512, maxArrayItems: 1024 };
+const DEFAULT_LIMITS$1 = { maxDepth: 32, maxNodes: 512, maxArrayItems: 1024 };
 function parseExpression(source, limits = {}) {
-  const lim = { ...DEFAULT_LIMITS, ...limits };
-  const tokens = tokenize$1(source);
+  const lim = { ...DEFAULT_LIMITS$1, ...limits };
+  const tokens = tokenize$2(source);
   let pos = 0;
   let count = 0;
   const peek2 = () => tokens[pos] ?? { type: "op", value: "\0" };
@@ -16940,8 +16952,8 @@ function _iterableToArrayLimit(r, l) {
     try {
       if (i = (t = t.call(r)).next, 0 === l) ;
       else for (; !(u = (e = i.call(t)).done) && (o.push(e.value), o.length !== l); u = true) ;
-    } catch (r2) {
-      f = true, n = r2;
+    } catch (r3) {
+      f = true, n = r3;
     } finally {
       try {
         if (!u && null != (a = t.return) && (a = a.call(t), Object(a) !== a)) return;
@@ -20159,15 +20171,15 @@ const SAFE_YAML_TAGS = /* @__PURE__ */ new Set([
   "tag:yaml.org,2002:seq",
   "tag:yaml.org,2002:map"
 ]);
-function fail$1(code2, message, hint, path2 = "/") {
+function fail$2(code2, message, hint, path2 = "/") {
   const diagnostics = [{ code: code2, severity: "error", path: path2, message, ...hint ? { hint } : {} }];
   throw new IntentError(message, diagnostics, code2);
 }
 function checkPlainJson(value, depth, maxDepth) {
-  if (depth > maxDepth) fail$1("INTENT_DEPTH", `Input nesting depth exceeds ${maxDepth}`, "Flatten the DSL structure.");
+  if (depth > maxDepth) fail$2("INTENT_DEPTH", `Input nesting depth exceeds ${maxDepth}`, "Flatten the DSL structure.");
   if (value === null || typeof value === "string" || typeof value === "boolean") return;
   if (typeof value === "number") {
-    if (!Number.isFinite(value)) fail$1("INTENT_NON_FINITE", "Non-finite numbers are not allowed");
+    if (!Number.isFinite(value)) fail$2("INTENT_NON_FINITE", "Non-finite numbers are not allowed");
     return;
   }
   if (Array.isArray(value)) {
@@ -20176,14 +20188,14 @@ function checkPlainJson(value, depth, maxDepth) {
   }
   if (typeof value === "object") {
     const proto = Object.getPrototypeOf(value);
-    if (proto !== Object.prototype && proto !== null) fail$1("INTENT_UNSAFE_VALUE", "Only plain JSON objects are allowed");
+    if (proto !== Object.prototype && proto !== null) fail$2("INTENT_UNSAFE_VALUE", "Only plain JSON objects are allowed");
     for (const [key, item] of Object.entries(value)) {
-      if (DANGEROUS_KEYS.has(key)) fail$1("INTENT_UNSAFE_KEY", `Key "${key}" is forbidden`, void 0, `/${key}`);
+      if (DANGEROUS_KEYS.has(key)) fail$2("INTENT_UNSAFE_KEY", `Key "${key}" is forbidden`, void 0, `/${key}`);
       checkPlainJson(item, depth + 1, maxDepth);
     }
     return;
   }
-  fail$1("INTENT_UNSAFE_VALUE", `Unsupported value type "${typeof value}"`);
+  fail$2("INTENT_UNSAFE_VALUE", `Unsupported value type "${typeof value}"`);
 }
 function parseIntentInput(input, limits = {}) {
   const maxBytes = limits.maxBytes ?? DEFAULT_MAX_BYTES;
@@ -20191,15 +20203,15 @@ function parseIntentInput(input, limits = {}) {
   const maxAliases = limits.maxYamlAliases ?? DEFAULT_MAX_ALIASES;
   if (typeof input === "string") {
     const bytes2 = new TextEncoder().encode(input).byteLength;
-    if (bytes2 === 0) fail$1("INTENT_EMPTY", "Intent input is empty", "Provide a YAML or JSON intent document.");
-    if (bytes2 > maxBytes) fail$1("INTENT_TOO_LARGE", `Intent input exceeds ${maxBytes} bytes (${bytes2} bytes)`);
+    if (bytes2 === 0) fail$2("INTENT_EMPTY", "Intent input is empty", "Provide a YAML or JSON intent document.");
+    if (bytes2 > maxBytes) fail$2("INTENT_TOO_LARGE", `Intent input exceeds ${maxBytes} bytes (${bytes2} bytes)`);
     const trimmed = input.trim();
     if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
       let parsed;
       try {
         parsed = JSON.parse(trimmed);
       } catch (e) {
-        fail$1("INTENT_INVALID_JSON", `Invalid JSON: ${e.message}`);
+        fail$2("INTENT_INVALID_JSON", `Invalid JSON: ${e.message}`);
       }
       checkPlainJson(parsed, 1, maxDepth);
       return { value: parsed, bytes: bytes2 };
@@ -20208,9 +20220,9 @@ function parseIntentInput(input, limits = {}) {
     try {
       doc = distExports.parseDocument(input, { version: "1.2", strict: true, uniqueKeys: true });
     } catch (e) {
-      fail$1("INTENT_INVALID_YAML", `Invalid YAML: ${e.message}`);
+      fail$2("INTENT_INVALID_YAML", `Invalid YAML: ${e.message}`);
     }
-    if (doc.errors.length) fail$1("INTENT_INVALID_YAML", doc.errors.map((e) => e.message).join("; "));
+    if (doc.errors.length) fail$2("INTENT_INVALID_YAML", doc.errors.map((e) => e.message).join("; "));
     let customTag = null;
     distExports.visit(doc, {
       Node(_key, node) {
@@ -20221,7 +20233,7 @@ function parseIntentInput(input, limits = {}) {
         return void 0;
       }
     });
-    if (customTag) fail$1("INTENT_UNSAFE_TAG", `Custom or unsafe YAML tags are forbidden: ${customTag}`);
+    if (customTag) fail$2("INTENT_UNSAFE_TAG", `Custom or unsafe YAML tags are forbidden: ${customTag}`);
     let astDepth = 0;
     const measure = (n, depth) => {
       astDepth = Math.max(astDepth, depth);
@@ -20230,33 +20242,33 @@ function parseIntentInput(input, limits = {}) {
       else if (distExports.isSeq(n)) for (const item of n.items) measure(item, depth + 1);
     };
     measure(doc.contents, 1);
-    if (astDepth > maxDepth) fail$1("INTENT_DEPTH", `YAML structure depth exceeds ${maxDepth}`);
+    if (astDepth > maxDepth) fail$2("INTENT_DEPTH", `YAML structure depth exceeds ${maxDepth}`);
     let value;
     try {
       value = doc.toJS({ maxAliasCount: maxAliases, mapAsMap: false });
     } catch (e) {
-      fail$1("INTENT_YAML_ALIAS_LIMIT", `YAML alias/materialization limit exceeded: ${e.message}`, "Avoid anchors/aliases or reduce repetition.");
+      fail$2("INTENT_YAML_ALIAS_LIMIT", `YAML alias/materialization limit exceeded: ${e.message}`, "Avoid anchors/aliases or reduce repetition.");
     }
     let expanded;
     try {
       expanded = JSON.stringify(value);
     } catch (e) {
-      fail$1("INTENT_INVALID_YAML", `Invalid YAML reference graph: ${e.message}`);
+      fail$2("INTENT_INVALID_YAML", `Invalid YAML reference graph: ${e.message}`);
     }
-    if (new TextEncoder().encode(expanded).byteLength > maxBytes) fail$1("INTENT_TOO_LARGE", `Expanded intent input exceeds ${maxBytes} bytes`);
+    if (new TextEncoder().encode(expanded).byteLength > maxBytes) fail$2("INTENT_TOO_LARGE", `Expanded intent input exceeds ${maxBytes} bytes`);
     value = JSON.parse(expanded);
     checkPlainJson(value, 1, maxDepth);
     return { value, bytes: bytes2 };
   }
-  if (input === null || typeof input !== "object") fail$1("INTENT_INVALID_ROOT", "Intent input must be an object, YAML text or JSON text");
+  if (input === null || typeof input !== "object") fail$2("INTENT_INVALID_ROOT", "Intent input must be an object, YAML text or JSON text");
   let json;
   try {
     json = JSON.stringify(input);
   } catch (e) {
-    fail$1("INTENT_INVALID_ROOT", `Intent object is not serializable: ${e.message}`);
+    fail$2("INTENT_INVALID_ROOT", `Intent object is not serializable: ${e.message}`);
   }
   const bytes = new TextEncoder().encode(json).byteLength;
-  if (bytes > maxBytes) fail$1("INTENT_TOO_LARGE", `Intent input exceeds ${maxBytes} bytes (${bytes} bytes)`);
+  if (bytes > maxBytes) fail$2("INTENT_TOO_LARGE", `Intent input exceeds ${maxBytes} bytes (${bytes} bytes)`);
   const cloned = JSON.parse(json);
   checkPlainJson(cloned, 1, maxDepth);
   return { value: cloned, bytes };
@@ -20473,14 +20485,2528 @@ function expandDrawing(raw) {
   );
   return { views: views2, layout: layout2, controls: controls2, compute: compute2 };
 }
+class ComposeError extends Error {
+  constructor(code2, path2, message, hint) {
+    super(message);
+    this.code = code2;
+    this.path = path2;
+    this.hint = hint;
+    this.name = "ComposeError";
+  }
+}
+function fail$1(code2, path2, message, hint) {
+  throw new ComposeError(code2, path2, message, hint);
+}
+function isRecord$1(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+const childEnv = (parent, vars) => ({ vars, parent });
+function lookup(env, name2) {
+  let cur = env;
+  while (cur) {
+    if (Object.prototype.hasOwnProperty.call(cur.vars, name2)) return { found: true, value: cur.vars[name2] };
+    cur = cur.parent;
+  }
+  return { found: false, value: void 0 };
+}
+const MAX_EXPR_LENGTH = 240;
+const MAX_DEPTH = 24;
+function tokenize$1(src, path2) {
+  var _a2;
+  const out = [];
+  let i = 0;
+  while (i < src.length) {
+    const c = src[i];
+    if (/\s/.test(c)) {
+      i++;
+      continue;
+    }
+    if (/[0-9]/.test(c) || c === "." && /[0-9]/.test(src[i + 1] ?? "")) {
+      let j = i;
+      while (j < src.length && /[0-9.]/.test(src[j])) j++;
+      const text2 = src.slice(i, j);
+      if ((((_a2 = text2.match(/\./g)) == null ? void 0 : _a2.length) ?? 0) > 1) fail$1("COMPOSE_EXPR", path2, `Invalid number "${text2}" in expression`);
+      out.push({ t: "num", v: Number(text2) });
+      i = j;
+      continue;
+    }
+    if (c === '"' || c === "'") {
+      let j = i + 1;
+      let s = "";
+      while (j < src.length && src[j] !== c) {
+        if (src[j] === "\\" && j + 1 < src.length) {
+          s += src[j + 1];
+          j += 2;
+          continue;
+        }
+        s += src[j++];
+      }
+      if (j >= src.length) fail$1("COMPOSE_EXPR", path2, "Unterminated string in expression");
+      out.push({ t: "str", v: s });
+      i = j + 1;
+      continue;
+    }
+    if (/[A-Za-z_$]/.test(c)) {
+      let j = i + 1;
+      while (j < src.length && /[A-Za-z0-9_$]/.test(src[j])) j++;
+      out.push({ t: "id", v: src.slice(i, j) });
+      i = j;
+      continue;
+    }
+    const two = src.slice(i, i + 2);
+    if (["==", "!=", "<=", ">=", "&&", "||"].includes(two)) {
+      out.push({ t: "op", v: two });
+      i += 2;
+      continue;
+    }
+    if ("+-*/%^<>!(),[].".includes(c)) {
+      out.push({ t: "op", v: c });
+      i++;
+      continue;
+    }
+    fail$1("COMPOSE_EXPR", path2, `Unexpected character "${c}" in expression`);
+  }
+  return out;
+}
+const num$2 = (v, path2, what) => {
+  if (typeof v !== "number" || !Number.isFinite(v)) fail$1("COMPOSE_EXPR", path2, `${what} expects a finite number`);
+  return v;
+};
+function hash01(seed, ...rest) {
+  let h = (2166136261 ^ Math.imul(Math.floor(seed * 1e3) | 0, 2654435761)) >>> 0;
+  for (const value of rest) {
+    h = (h ^ Math.imul(Math.floor(value * 1e3) | 0, 2246822519)) >>> 0;
+    h = Math.imul(h, 16777619) >>> 0;
+    h = (h ^ h >>> 13) >>> 0;
+  }
+  h = Math.imul(h ^ h >>> 16, 2246822507) >>> 0;
+  h = Math.imul(h ^ h >>> 13, 3266489909) >>> 0;
+  return ((h ^ h >>> 16) >>> 0) / 4294967296;
+}
+function callFn(name2, args, path2) {
+  const n = (i) => num$2(args[i], path2, `${name2}() argument ${i + 1}`);
+  switch (name2) {
+    case "min":
+      return Math.min(...args.map((_, i) => n(i)));
+    case "max":
+      return Math.max(...args.map((_, i) => n(i)));
+    case "abs":
+      return Math.abs(n(0));
+    case "floor":
+      return Math.floor(n(0));
+    case "ceil":
+      return Math.ceil(n(0));
+    case "sqrt":
+      return Math.sqrt(Math.max(0, n(0)));
+    case "sign":
+      return Math.sign(n(0));
+    case "pow":
+      return Math.pow(n(0), n(1));
+    case "clamp":
+      return Math.min(n(2), Math.max(n(1), n(0)));
+    case "round": {
+      const digits = args.length > 1 ? n(1) : 0;
+      const f = Math.pow(10, Math.max(0, Math.min(6, Math.round(digits))));
+      return Math.round(n(0) * f) / f;
+    }
+    case "fmt": {
+      const digits = args.length > 1 ? Math.max(0, Math.min(6, Math.round(n(1)))) : 2;
+      const value = n(0);
+      const text2 = value.toFixed(digits);
+      return Object.is(parseFloat(text2), -0) ? 0 .toFixed(digits) : text2;
+    }
+    case "str":
+      return args[0] === null || args[0] === void 0 ? "" : formatScalar(args[0]);
+    case "len": {
+      const v = args[0];
+      if (Array.isArray(v)) return v.length;
+      if (typeof v === "string") return [...v].length;
+      if (isRecord$1(v)) return Object.keys(v).length;
+      return 0;
+    }
+    case "hash": {
+      if (!args.length) fail$1("COMPOSE_EXPR", path2, "hash() needs at least a seed");
+      const [seed, ...rest] = args.map((_, i) => n(i));
+      return hash01(seed, ...rest);
+    }
+    case "if":
+      return args[0] ? args[1] : args[2];
+    default:
+      fail$1("COMPOSE_EXPR", path2, `Unknown function "${name2}()" in expression`);
+  }
+}
+function formatScalar(value) {
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) return String(value);
+    if (Number.isInteger(value)) return String(value);
+    return String(Math.round(value * 1e4) / 1e4);
+  }
+  if (typeof value === "string") return value;
+  if (typeof value === "boolean") return value ? "true" : "false";
+  if (value === null || value === void 0) return "";
+  return JSON.stringify(value);
+}
+function isTruthy(v) {
+  if (typeof v === "boolean") return v;
+  if (typeof v === "number") return v !== 0;
+  if (typeof v === "string") return v.length > 0;
+  if (Array.isArray(v)) return v.length > 0;
+  return v !== null && v !== void 0;
+}
+function equals(a, b) {
+  if (a === b) return true;
+  if ((a === null || a === void 0) && (b === null || b === void 0)) return true;
+  if (typeof a === "number" && typeof b === "number") return Math.abs(a - b) < 1e-9;
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((v, i) => equals(v, b[i]));
+  return false;
+}
+class Parser {
+  constructor(toks, env, path2, depth = 0) {
+    __publicField(this, "i", 0);
+    this.toks = toks;
+    this.env = env;
+    this.path = path2;
+    this.depth = depth;
+  }
+  peek() {
+    return this.toks[this.i];
+  }
+  eat(v) {
+    const t = this.peek();
+    if (t && t.t === "op" && t.v === v) {
+      this.i++;
+      return true;
+    }
+    return false;
+  }
+  expect(v) {
+    if (!this.eat(v)) fail$1("COMPOSE_EXPR", this.path, `Expected "${v}" in expression`);
+  }
+  enter() {
+    if (++this.depth > MAX_DEPTH) fail$1("COMPOSE_EXPR", this.path, "Expression nesting is too deep");
+  }
+  parse() {
+    const value = this.or();
+    if (this.i < this.toks.length) fail$1("COMPOSE_EXPR", this.path, `Unexpected token "${String(this.toks[this.i].v)}" in expression`);
+    return value;
+  }
+  or() {
+    let left = this.and();
+    while (this.eat("||")) {
+      const right = this.and();
+      left = isTruthy(left) || isTruthy(right);
+    }
+    return left;
+  }
+  and() {
+    let left = this.cmp();
+    while (this.eat("&&")) {
+      const right = this.cmp();
+      left = isTruthy(left) && isTruthy(right);
+    }
+    return left;
+  }
+  cmp() {
+    const left = this.add();
+    for (const op of ["==", "!=", "<=", ">=", "<", ">"]) {
+      if (this.eat(op)) {
+        const right = this.add();
+        if (op === "==") return equals(left, right);
+        if (op === "!=") return !equals(left, right);
+        const a = num$2(left, this.path, `"${op}"`), b = num$2(right, this.path, `"${op}"`);
+        return op === "<" ? a < b : op === "<=" ? a <= b : op === ">" ? a > b : a >= b;
+      }
+    }
+    return left;
+  }
+  add() {
+    let left = this.mul();
+    for (; ; ) {
+      if (this.eat("+")) {
+        const right = this.mul();
+        left = typeof left === "string" || typeof right === "string" ? formatScalar(left) + formatScalar(right) : num$2(left, this.path, '"+"') + num$2(right, this.path, '"+"');
+      } else if (this.eat("-")) left = num$2(left, this.path, '"-"') - num$2(this.mul(), this.path, '"-"');
+      else return left;
+    }
+  }
+  mul() {
+    let left = this.unary();
+    for (; ; ) {
+      if (this.eat("*")) left = num$2(left, this.path, '"*"') * num$2(this.unary(), this.path, '"*"');
+      else if (this.eat("/")) {
+        const d = num$2(this.unary(), this.path, '"/"');
+        if (d === 0) fail$1("COMPOSE_EXPR", this.path, "Division by zero in expression");
+        left = num$2(left, this.path, '"/"') / d;
+      } else if (this.eat("%")) {
+        const d = num$2(this.unary(), this.path, '"%"');
+        if (d === 0) fail$1("COMPOSE_EXPR", this.path, "Modulo by zero in expression");
+        left = num$2(left, this.path, '"%"') % d;
+      } else return left;
+    }
+  }
+  unary() {
+    if (this.eat("-")) return -num$2(this.unary(), this.path, 'unary "-"');
+    if (this.eat("+")) return num$2(this.unary(), this.path, 'unary "+"');
+    if (this.eat("!")) return !isTruthy(this.unary());
+    return this.power();
+  }
+  power() {
+    const base = this.postfix();
+    if (this.eat("^")) {
+      this.enter();
+      const exp = this.unary();
+      return Math.pow(num$2(base, this.path, '"^"'), num$2(exp, this.path, '"^"'));
+    }
+    return base;
+  }
+  postfix() {
+    let value = this.primary();
+    for (; ; ) {
+      if (this.eat(".")) {
+        const t = this.peek();
+        if (!t || t.t !== "id") fail$1("COMPOSE_EXPR", this.path, 'Expected a property name after "."');
+        this.i++;
+        value = isRecord$1(value) || Array.isArray(value) ? value[t.v] : void 0;
+      } else if (this.eat("[")) {
+        const key = this.or();
+        this.expect("]");
+        if (Array.isArray(value)) value = value[num$2(key, this.path, "index")];
+        else if (isRecord$1(value) && typeof key === "string") value = value[key];
+        else value = void 0;
+      } else return value;
+    }
+  }
+  primary() {
+    this.enter();
+    const t = this.peek();
+    if (!t) fail$1("COMPOSE_EXPR", this.path, "Unexpected end of expression");
+    if (t.t === "num" || t.t === "str") {
+      this.i++;
+      return t.v;
+    }
+    if (t.t === "op" && t.v === "(") {
+      this.i++;
+      const v = this.or();
+      this.expect(")");
+      return v;
+    }
+    if (t.t === "id") {
+      this.i++;
+      const name2 = t.v;
+      if (this.eat("(")) {
+        const args = [];
+        if (!this.eat(")")) {
+          do {
+            args.push(this.or());
+          } while (this.eat(","));
+          this.expect(")");
+        }
+        return callFn(name2, args, this.path);
+      }
+      if (name2 === "true") return true;
+      if (name2 === "false") return false;
+      if (name2 === "null") return null;
+      const key = name2.startsWith("$") ? name2.slice(1) : name2;
+      const found = lookup(this.env, key);
+      if (!found.found) fail$1("COMPOSE_EXPR", this.path, `Unknown variable "${name2}" in expression`);
+      return found.value;
+    }
+    fail$1("COMPOSE_EXPR", this.path, `Unexpected token "${String(t.v)}" in expression`);
+  }
+}
+function evaluateExpression(src, env, path2) {
+  const text2 = src.trim();
+  if (!text2) fail$1("COMPOSE_EXPR", path2, "Empty expression");
+  if (text2.length > MAX_EXPR_LENGTH) fail$1("COMPOSE_EXPR", path2, `Expression exceeds ${MAX_EXPR_LENGTH} characters`);
+  return new Parser(tokenize$1(text2, path2), env, path2).parse();
+}
+const REF_PATTERN = /^\$([A-Za-z_][A-Za-z0-9_]*)((?:\.[A-Za-z_][A-Za-z0-9_]*|\[\d+\])*)$/;
+function resolveRef(name2, suffix, env, path2) {
+  const found = lookup(env, name2);
+  if (!found.found) fail$1("COMPOSE_VAR", path2, `Unknown variable "$${name2}"`);
+  let value = found.value;
+  const re = /\.([A-Za-z_][A-Za-z0-9_]*)|\[(\d+)\]/g;
+  let m;
+  while (m = re.exec(suffix)) {
+    if (value === null || value === void 0) return void 0;
+    value = m[1] !== void 0 ? isRecord$1(value) || Array.isArray(value) ? value[m[1]] : void 0 : Array.isArray(value) ? value[Number(m[2])] : void 0;
+  }
+  return value;
+}
+function interpolate(text2, env, path2) {
+  let out = "";
+  let i = 0;
+  while (i < text2.length) {
+    const c = text2[i];
+    if (c === "$" && text2[i + 1] === "{") {
+      const end = text2.indexOf("}", i + 2);
+      if (end < 0) fail$1("COMPOSE_TEMPLATE", path2, `Unterminated "\${" in "${text2}"`);
+      out += formatScalar(evaluateExpression(text2.slice(i + 2, end), env, path2));
+      i = end + 1;
+      continue;
+    }
+    if (c === "$") {
+      const m = /^[A-Za-z_][A-Za-z0-9_]*/.exec(text2.slice(i + 1));
+      if (m) {
+        const found = lookup(env, m[0]);
+        if (!found.found) fail$1("COMPOSE_VAR", path2, `Unknown variable "$${m[0]}" in "${text2}"`);
+        out += formatScalar(found.value);
+        i += 1 + m[0].length;
+        continue;
+      }
+    }
+    out += c;
+    i++;
+  }
+  return out;
+}
+function resolveValue(raw, env, path2) {
+  if (raw === null || raw === void 0 || typeof raw === "number" || typeof raw === "boolean") return raw;
+  if (typeof raw === "string") {
+    if (raw.startsWith("=")) return evaluateExpression(raw.slice(1), env, path2);
+    const ref2 = REF_PATTERN.exec(raw);
+    if (ref2) return resolveRef(ref2[1], ref2[2], env, path2);
+    if (raw.includes("$")) return interpolate(raw, env, path2);
+    return raw;
+  }
+  if (Array.isArray(raw)) return raw.map((item, i) => resolveValue(item, env, `${path2}/${i}`));
+  if (isRecord$1(raw)) {
+    const out = {};
+    for (const [k, v] of Object.entries(raw)) out[k] = resolveValue(v, env, `${path2}/${k}`);
+    return out;
+  }
+  return fail$1("COMPOSE_VALUE", path2, `Unsupported value type "${typeof raw}"`);
+}
+function resolveNumber(raw, env, path2, fallback) {
+  if (raw === void 0 || raw === null) {
+    if (fallback !== void 0) return fallback;
+    fail$1("COMPOSE_FIELD", path2, "Expected a number");
+  }
+  const v = resolveValue(raw, env, path2);
+  if (typeof v !== "number" || !Number.isFinite(v)) fail$1("COMPOSE_FIELD", path2, `Expected a finite number, received ${JSON.stringify(v)}`);
+  return v;
+}
+function resolveString(raw, env, path2, fallback) {
+  if (raw === void 0 || raw === null) {
+    if (fallback !== void 0) return fallback;
+    fail$1("COMPOSE_FIELD", path2, "Expected a string");
+  }
+  const v = resolveValue(raw, env, path2);
+  if (typeof v !== "string") fail$1("COMPOSE_FIELD", path2, `Expected a string, received ${JSON.stringify(v)}`);
+  return v;
+}
+function resolveBool(raw, env, path2, fallback) {
+  if (raw === void 0 || raw === null) return fallback;
+  const v = resolveValue(raw, env, path2);
+  if (typeof v === "boolean") return v;
+  if (typeof v === "number") return v !== 0;
+  fail$1("COMPOSE_FIELD", path2, `Expected a boolean, received ${JSON.stringify(v)}`);
+}
+const THEMES$1 = {
+  paper: {
+    ink: "ink",
+    muted: "muted",
+    grid: "grid",
+    teal: "teal",
+    blue: "blue",
+    orange: "orange",
+    purple: "purple",
+    card: "#FFFFFF",
+    paper: "#F7F4EC",
+    border: "#E6DDCB",
+    tint: "#ECF7F4",
+    accent1: "#286BA7",
+    accent2: "#078B83",
+    accent3: "#DB7627",
+    accent4: "#8862A7",
+    white: "#FFFFFF",
+    black: "#1B1F24"
+  },
+  mist: {
+    ink: "ink",
+    muted: "muted",
+    grid: "grid",
+    teal: "teal",
+    blue: "blue",
+    orange: "orange",
+    purple: "purple",
+    card: "#FFFFFF",
+    paper: "#F3F7F8",
+    border: "#D6E0E4",
+    tint: "#E7F3F1",
+    accent1: "#286BA7",
+    accent2: "#078B83",
+    accent3: "#DB7627",
+    accent4: "#8862A7",
+    white: "#FFFFFF",
+    black: "#1B1F24"
+  },
+  dark: {
+    ink: "#E6EDF3",
+    muted: "#9AA7B4",
+    grid: "#3A4652",
+    teal: "#2BB3A6",
+    blue: "#5B9BD5",
+    orange: "#E39A4E",
+    purple: "#B18AD1",
+    card: "#1B222A",
+    paper: "#12171C",
+    border: "#2E3A45",
+    tint: "#14302D",
+    accent1: "#5B9BD5",
+    accent2: "#2BB3A6",
+    accent3: "#E39A4E",
+    accent4: "#B18AD1",
+    white: "#FFFFFF",
+    black: "#0B0E12"
+  }
+};
+const COMPOSE_THEMES = Object.keys(THEMES$1);
+const isComposeTheme = (v) => typeof v === "string" && COMPOSE_THEMES.includes(v);
+const SCALES = {
+  muted: ["#F3F1EC", "#D5DFDC", "#9BBDB8", "#4F908A", "#1F6A65"],
+  teal: ["#F0F7F5", "#B7DED8", "#4FA79E", "#078B83", "#055E59"],
+  blue: ["#EEF3FA", "#C3D6EE", "#6D9FD0", "#286BA7", "#1A4770"],
+  warm: ["#FBF1E6", "#F3D3B0", "#E7A566", "#DB7627", "#9E5214"],
+  gray: ["#F5F4F1", "#D8D5CD", "#A9A69E", "#77756F", "#4A4946"],
+  diverging: ["#286BA7", "#8FB4D6", "#F2EFE7", "#E9B48A", "#DB7627"],
+  spectral: ["#3B6FB0", "#5FB3B0", "#E8D89A", "#E59A55", "#C85A3A"]
+};
+const SCALE_NAMES = Object.keys(SCALES);
+const HEX = /^#[0-9a-fA-F]{6}$/;
+const hexToRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const toHex = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0");
+function sampleScale(name2, t) {
+  const stops = SCALES[name2];
+  if (!stops) fail$1("COMPOSE_SCALE", "/", `Unknown color scale "${name2}"`, `Available scales: ${SCALE_NAMES.join(", ")}`);
+  const clamped = Math.max(0, Math.min(1, t));
+  const pos = clamped * (stops.length - 1);
+  const i = Math.min(stops.length - 2, Math.floor(pos));
+  const f = pos - i;
+  const a = hexToRgb(stops[i]);
+  const b = hexToRgb(stops[i + 1]);
+  return "#" + [0, 1, 2].map((k) => toHex(a[k] + (b[k] - a[k]) * f)).join("").toUpperCase();
+}
+function scaleColor(name2, value, domain2, path2 = "/") {
+  if (!SCALES[name2]) fail$1("COMPOSE_SCALE", path2, `Unknown color scale "${name2}"`, `Available scales: ${SCALE_NAMES.join(", ")}`);
+  if (typeof value !== "number" || !Number.isFinite(value)) fail$1("COMPOSE_SCALE", path2, "Scale value must be a finite number");
+  let min = -1;
+  let max = 1;
+  if (domain2) {
+    min = domain2[0];
+    max = domain2[1];
+    if (!Number.isFinite(min) || !Number.isFinite(max) || max <= min) fail$1("COMPOSE_SCALE", path2, "Scale domain must be [min, max] with max > min");
+  }
+  return sampleScale(name2, (value - min) / (max - min));
+}
+function paletteColor(theme, raw, env, path2, fallback) {
+  if (raw === void 0 || raw === null) return fallback;
+  const value = resolveValue(raw, env, path2);
+  if (typeof value === "string") {
+    const palette = THEMES$1[theme];
+    if (value === "none") return "none";
+    if (Object.prototype.hasOwnProperty.call(palette, value)) return palette[value];
+    if (HEX.test(value)) return value.toUpperCase();
+    return fail$1("COMPOSE_COLOR", path2, `Unknown color "${value}"`, "Use a theme token (ink, muted, card, border, tint, teal, blue, orange, purple, grid, accent1-4, none), a hex color, or {scale, value}.");
+  }
+  if (isRecord$1(value) && typeof value.scale === "string") {
+    const rawValue = value.value;
+    if (typeof rawValue !== "number" || !Number.isFinite(rawValue)) fail$1("COMPOSE_SCALE", path2, 'Scale fill requires a finite numeric "value"');
+    let domain2;
+    if (Array.isArray(value.domain)) {
+      if (value.domain.length !== 2) fail$1("COMPOSE_SCALE", path2, 'Scale "domain" must be [min, max]');
+      domain2 = [Number(value.domain[0]), Number(value.domain[1])];
+    }
+    return scaleColor(value.scale, rawValue, domain2, path2);
+  }
+  if (isRecord$1(value) && typeof value.color === "string") {
+    return paletteColor(theme, value.color, env, path2, fallback);
+  }
+  return fail$1("COMPOSE_COLOR", path2, `Invalid color value ${JSON.stringify(value)}`);
+}
+function resolveFont(raw, env, path2, fallback) {
+  if (raw === void 0 || raw === null) return fallback;
+  const value = resolveString(raw, env, path2, fallback);
+  if (value !== "sans" && value !== "serif" && value !== "mono") fail$1("COMPOSE_FIELD", path2, 'font must be "sans", "serif" or "mono"');
+  return value;
+}
+const isCjk = (cp) => cp >= 11904 && cp <= 40959 || cp >= 63744 && cp <= 64255 || cp >= 65280 && cp <= 65519 || cp >= 131072 && cp <= 195103;
+const isWideSymbol = (cp) => cp >= 880 && cp <= 1023 || cp >= 8192 && cp <= 8959 || cp >= 9312 && cp <= 9471 || cp >= 10176 && cp <= 10239;
+function charWidth(ch) {
+  const cp = ch.codePointAt(0) ?? 0;
+  if (cp === 32) return 0.3;
+  if (isCjk(cp)) return 1;
+  if (isWideSymbol(cp)) return 0.78;
+  if (cp < 127) {
+    if ("ilIjtf.,:;|!'\"`()[]{}".includes(ch)) return 0.34;
+    if ("mwMW@".includes(ch)) return 0.86;
+    if (ch >= "A" && ch <= "Z") return 0.68;
+    if (ch >= "0" && ch <= "9") return 0.58;
+    if (ch === " ") return 0.3;
+    return 0.56;
+  }
+  return 0.72;
+}
+const TEXT_LINE_HEIGHT = 1.25;
+function measureLineWidth(text2, size) {
+  let em = 0;
+  for (const ch of text2) em += charWidth(ch);
+  return em * size;
+}
+const NO_LINE_START = /* @__PURE__ */ new Set([..."，。；、！？：）》」』】,.!?;:)]}"]);
+function wrapLines(text2, size, maxWidth) {
+  if (!(maxWidth > 0)) return text2.split("\n");
+  const lines = [];
+  for (const paragraph of text2.split("\n")) {
+    const chars = [...paragraph];
+    let line = "";
+    let width = 0;
+    let breakAt = -1;
+    const flush = (keep) => {
+      lines.push(line.trimEnd());
+      line = keep;
+      width = measureLineWidth(keep, size);
+      breakAt = -1;
+    };
+    for (let i = 0; i < chars.length; i++) {
+      const ch = chars[i];
+      const w = charWidth(ch) * size;
+      if (width + w > maxWidth + 0.01 && line.length > 0) {
+        if (isCjk(ch.codePointAt(0) ?? 0) || NO_LINE_START.has(ch)) {
+          if (NO_LINE_START.has(ch) && line.length > 1) {
+            const prev = [...line].pop();
+            flush(prev + ch);
+            continue;
+          }
+          flush("");
+        } else if (breakAt > 0) {
+          const head = line.slice(0, breakAt);
+          const tail = line.slice(breakAt);
+          lines.push(head.trimEnd());
+          line = tail;
+          width = measureLineWidth(tail, size);
+          breakAt = -1;
+        } else {
+          flush("");
+        }
+      }
+      if (ch === " " || ch === "/" || ch === "-" || ch === "–") breakAt = line.length + 1;
+      line += ch;
+      width += w;
+    }
+    lines.push(line.trimEnd());
+  }
+  return lines;
+}
+function measureTextBlock(value, size, width) {
+  const lines = width && width > 0 ? wrapLines(value, size, width) : value.split("\n");
+  const longest = Math.max(0, ...lines.map((l) => measureLineWidth(l, size)));
+  const boxWidth = width && width > 0 && width < longest ? Math.min(width, longest) : width && width > 0 ? width : longest;
+  return {
+    lines,
+    width: Math.max(1, boxWidth),
+    height: Math.max(size * TEXT_LINE_HEIGHT, lines.length * size * TEXT_LINE_HEIGHT),
+    baseline: size * 0.95
+  };
+}
+const r2 = (n) => Math.round(n * 100) / 100;
+function translateShape(s, dx, dy) {
+  if (dx === 0 && dy === 0) return s;
+  switch (s.t) {
+    case "rect":
+      return { ...s, x: s.x + dx, y: s.y + dy };
+    case "ellipse":
+      return { ...s, cx: s.cx + dx, cy: s.cy + dy };
+    case "line":
+      return { ...s, x1: s.x1 + dx, y1: s.y1 + dy, x2: s.x2 + dx, y2: s.y2 + dy };
+    case "path":
+      return { ...s, pts: s.pts.map(([x, y]) => [x + dx, y + dy]) };
+    case "text":
+      return { ...s, x: s.x + dx, y: s.y + dy };
+  }
+}
+function scaleShape(s, sx, sy, ox, oy, fontScale = 1) {
+  const X = (x) => ox + (x - ox) * sx;
+  const Y = (y) => oy + (y - oy) * sy;
+  switch (s.t) {
+    case "rect":
+      return { ...s, x: X(s.x), y: Y(s.y), w: s.w * Math.abs(sx), h: s.h * Math.abs(sy), r: s.r * Math.min(Math.abs(sx), Math.abs(sy)), rot: s.rot };
+    case "ellipse":
+      return { ...s, cx: X(s.cx), cy: Y(s.cy), rx: s.rx * Math.abs(sx), ry: s.ry * Math.abs(sy), rot: s.rot };
+    case "line":
+      return { ...s, x1: X(s.x1), y1: Y(s.y1), x2: X(s.x2), y2: Y(s.y2), sw: s.sw * fontScale };
+    case "path":
+      return { ...s, pts: s.pts.map(([x, y]) => [X(x), Y(y)]), sw: s.sw * fontScale };
+    case "text":
+      return { ...s, x: X(s.x), y: Y(s.y), size: s.size * fontScale };
+  }
+}
+function rotateShape(s, deg, ox, oy) {
+  if (!deg) return s;
+  const rad = deg * Math.PI / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const R = (x, y) => [ox + (x - ox) * cos - (y - oy) * sin, oy + (x - ox) * sin + (y - oy) * cos];
+  switch (s.t) {
+    case "rect": {
+      const [cx, cy] = R(s.x + s.w / 2, s.y + s.h / 2);
+      return { ...s, x: cx - s.w / 2, y: cy - s.h / 2, rot: s.rot + deg };
+    }
+    case "ellipse": {
+      const [cx, cy] = R(s.cx, s.cy);
+      return { ...s, cx, cy, rot: s.rot + deg };
+    }
+    case "line": {
+      const [x1, y1] = R(s.x1, s.y1);
+      const [x2, y2] = R(s.x2, s.y2);
+      return { ...s, x1, y1, x2, y2 };
+    }
+    case "path":
+      return { ...s, pts: s.pts.map(([x, y]) => R(x, y)) };
+    case "text": {
+      const [x, y] = R(s.x, s.y);
+      return { ...s, x, y, rot: s.rot + deg };
+    }
+  }
+}
+const fmt = (n) => {
+  const v = r2(n);
+  return Number.isInteger(v) ? String(v) : String(v);
+};
+function smoothPath(pts, closed) {
+  const n = pts.length;
+  if (n < 2) return "";
+  if (n === 2) return `M ${fmt(pts[0][0])} ${fmt(pts[0][1])} L ${fmt(pts[1][0])} ${fmt(pts[1][1])}`;
+  const at = (i) => closed ? pts[(i + n) % n] : pts[Math.max(0, Math.min(n - 1, i))];
+  let d = `M ${fmt(pts[0][0])} ${fmt(pts[0][1])}`;
+  const last = closed ? n : n - 1;
+  for (let i = 0; i < last; i++) {
+    const p0 = at(i - 1), p1 = at(i), p2 = at(i + 1), p3 = at(i + 2);
+    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
+    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+    d += ` C ${fmt(c1[0])} ${fmt(c1[1])} ${fmt(c2[0])} ${fmt(c2[1])} ${fmt(p2[0])} ${fmt(p2[1])}`;
+  }
+  return closed ? d + " Z" : d;
+}
+function linearPath(pts, closed) {
+  if (!pts.length) return "";
+  let d = `M ${fmt(pts[0][0])} ${fmt(pts[0][1])}`;
+  for (let i = 1; i < pts.length; i++) d += ` L ${fmt(pts[i][0])} ${fmt(pts[i][1])}`;
+  return closed ? d + " Z" : d;
+}
+function roundedPolyline(pts, radius) {
+  const p = pts.filter((pt, i) => i === 0 || Math.hypot(pt[0] - pts[i - 1][0], pt[1] - pts[i - 1][1]) > 0.01);
+  if (p.length < 2) return "";
+  if (p.length === 2 || radius <= 0) return linearPath(p, false);
+  let d = `M ${fmt(p[0][0])} ${fmt(p[0][1])}`;
+  for (let i = 1; i < p.length - 1; i++) {
+    const prev = p[i - 1], cur = p[i], next2 = p[i + 1];
+    const lenA = Math.hypot(cur[0] - prev[0], cur[1] - prev[1]);
+    const lenB = Math.hypot(next2[0] - cur[0], next2[1] - cur[1]);
+    const r = Math.min(radius, lenA / 2, lenB / 2);
+    const ax = cur[0] + (prev[0] - cur[0]) / lenA * r;
+    const ay = cur[1] + (prev[1] - cur[1]) / lenA * r;
+    const bx = cur[0] + (next2[0] - cur[0]) / lenB * r;
+    const by = cur[1] + (next2[1] - cur[1]) / lenB * r;
+    d += ` L ${fmt(ax)} ${fmt(ay)} Q ${fmt(cur[0])} ${fmt(cur[1])} ${fmt(bx)} ${fmt(by)}`;
+  }
+  const end = p[p.length - 1];
+  return d + ` L ${fmt(end[0])} ${fmt(end[1])}`;
+}
+function shapeToElement(s) {
+  switch (s.t) {
+    case "rect":
+      return {
+        type: "rect",
+        x: r2(s.x),
+        y: r2(s.y),
+        width: r2(Math.max(0, s.w)),
+        height: r2(Math.max(0, s.h)),
+        radius: r2(Math.max(0, s.r)),
+        fill: s.fill,
+        stroke: s.stroke,
+        strokeWidth: r2(s.sw),
+        ...s.dash ? { dash: true } : {},
+        ...s.opacity !== 1 ? { opacity: r2(s.opacity) } : {},
+        ...s.rot ? { rotation: r2(s.rot) } : {}
+      };
+    case "ellipse":
+      return {
+        type: "ellipse",
+        cx: r2(s.cx),
+        cy: r2(s.cy),
+        rx: r2(Math.max(0, s.rx)),
+        ry: r2(Math.max(0, s.ry)),
+        fill: s.fill,
+        stroke: s.stroke,
+        strokeWidth: r2(s.sw),
+        ...s.dash ? { dash: true } : {},
+        ...s.opacity !== 1 ? { opacity: r2(s.opacity) } : {},
+        ...s.rot ? { rotation: r2(s.rot) } : {}
+      };
+    case "line":
+      return {
+        type: "line",
+        x1: r2(s.x1),
+        y1: r2(s.y1),
+        x2: r2(s.x2),
+        y2: r2(s.y2),
+        stroke: s.stroke,
+        strokeWidth: r2(s.sw),
+        ...s.arrow ? { arrow: true } : {},
+        ...s.dash ? { dash: true } : {},
+        ...s.opacity !== 1 ? { opacity: r2(s.opacity) } : {}
+      };
+    case "path": {
+      const d = s.smooth ? smoothPath(s.pts, s.closed) : s.closed ? linearPath(s.pts, true) : roundedPolyline(s.pts, s.corner);
+      return {
+        type: "path",
+        d,
+        fill: s.fill,
+        stroke: s.stroke,
+        strokeWidth: r2(s.sw),
+        ...s.arrow ? { arrow: true } : {},
+        ...s.dash ? { dash: true } : {},
+        ...s.opacity !== 1 ? { opacity: r2(s.opacity) } : {}
+      };
+    }
+    case "text":
+      return {
+        type: "text",
+        x: r2(s.x),
+        y: r2(s.y),
+        text: s.lines.join("\n").slice(0, 500),
+        fontSize: r2(s.size),
+        anchor: s.anchor,
+        fill: s.color,
+        stroke: "none",
+        ...s.weight !== 400 ? { weight: Math.round(s.weight) } : {},
+        ...s.italic ? { italic: true } : {},
+        ...s.font !== "sans" ? { font: s.font } : {},
+        ...s.opacity !== 1 ? { opacity: r2(s.opacity) } : {},
+        ...s.rot ? { rotation: r2(s.rot) } : {}
+      };
+  }
+}
+function emitScene(width, height, shapes) {
+  return { width: Math.round(width), height: Math.round(height), elements: shapes.map(shapeToElement) };
+}
+const PORTS = ["top", "bottom", "left", "right", "center", "topLeft", "topRight", "bottomLeft", "bottomRight"];
+const PORT_ALIASES = {
+  topleft: "topLeft",
+  topright: "topRight",
+  bottomleft: "bottomLeft",
+  bottomright: "bottomRight",
+  start: "left",
+  end: "right"
+};
+function parseRef(ref2, path2) {
+  let body = ref2.trim();
+  let frac;
+  const at = body.lastIndexOf("@");
+  if (at >= 0) {
+    const f = Number(body.slice(at + 1));
+    if (!Number.isFinite(f) || f < 0 || f > 1) fail$1("COMPOSE_ANCHOR", path2, `Anchor fraction "@${body.slice(at + 1)}" must be between 0 and 1`);
+    frac = f;
+    body = body.slice(0, at);
+  }
+  const dot = body.lastIndexOf(".");
+  if (dot < 0) return { id: body, frac };
+  return { id: body.slice(0, dot), port: body.slice(dot + 1), frac };
+}
+function portPoint(target, portSpec, frac, path2) {
+  const { x, y, w, h } = target;
+  if (!portSpec) return { x: x + w / 2, y: y + h / 2, nx: 0, ny: 0 };
+  if (target.ports && Object.prototype.hasOwnProperty.call(target.ports, portSpec)) {
+    const p = target.ports[portSpec];
+    let nx = p[2], ny = p[3];
+    if (nx === void 0 || ny === void 0) {
+      const dx = x + p[0] - (x + w / 2), dy = y + p[1] - (y + h / 2);
+      const len = Math.hypot(dx, dy) || 1;
+      nx = dx / len;
+      ny = dy / len;
+    }
+    return { x: x + p[0], y: y + p[1], nx, ny };
+  }
+  const name2 = PORT_ALIASES[portSpec.toLowerCase()] ?? portSpec;
+  if (!PORTS.includes(name2)) {
+    fail$1("COMPOSE_PORT", path2, `Unknown anchor port "${portSpec}"`, `Ports: ${PORTS.join(", ")}${target.ports ? ", " + Object.keys(target.ports).join(", ") : ""}`);
+  }
+  const t = frac ?? 0.5;
+  switch (name2) {
+    case "top":
+      return { x: x + w * t, y, nx: 0, ny: -1 };
+    case "bottom":
+      return { x: x + w * t, y: y + h, nx: 0, ny: 1 };
+    case "left":
+      return { x, y: y + h * t, nx: -1, ny: 0 };
+    case "right":
+      return { x: x + w, y: y + h * t, nx: 1, ny: 0 };
+    case "topLeft":
+      return { x, y, nx: -Math.SQRT1_2, ny: -Math.SQRT1_2 };
+    case "topRight":
+      return { x: x + w, y, nx: Math.SQRT1_2, ny: -Math.SQRT1_2 };
+    case "bottomLeft":
+      return { x, y: y + h, nx: -Math.SQRT1_2, ny: Math.SQRT1_2 };
+    case "bottomRight":
+      return { x: x + w, y: y + h, nx: Math.SQRT1_2, ny: Math.SQRT1_2 };
+    default:
+      return { x: x + w / 2, y: y + h / 2, nx: 0, ny: 0 };
+  }
+}
+function simplify$1(pts) {
+  const out = [];
+  for (const p of pts) {
+    const last = out[out.length - 1];
+    if (last && Math.hypot(p[0] - last[0], p[1] - last[1]) < 0.01) continue;
+    out.push(p);
+  }
+  for (let i = out.length - 2; i >= 1; i--) {
+    const a = out[i - 1], b = out[i], c = out[i + 1];
+    const cross = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+    if (Math.abs(cross) < 0.01) out.splice(i, 1);
+  }
+  return out;
+}
+function polylineMidpoint(pts) {
+  let total = 0;
+  for (let i = 1; i < pts.length; i++) total += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  let remaining = total / 2;
+  for (let i = 1; i < pts.length; i++) {
+    const seg = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    if (remaining <= seg || i === pts.length - 1) {
+      const t = seg > 0 ? Math.min(1, remaining / seg) : 0;
+      return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t];
+    }
+    remaining -= seg;
+  }
+  return pts[0];
+}
+function routeConnector(spec, from, to) {
+  const fp = parseRef(spec.from, spec.path);
+  const tp = parseRef(spec.to, spec.path);
+  const a = portPoint(from, fp.port, fp.frac, spec.path);
+  const b = portPoint(to, tp.port, tp.frac, spec.path);
+  const p0 = [a.x + a.nx * spec.gapStart, a.y + a.ny * spec.gapStart];
+  const p1 = [b.x + b.nx * spec.gapEnd, b.y + b.ny * spec.gapEnd];
+  const dist2 = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+  let n0x = a.nx, n0y = a.ny, n1x = b.nx, n1y = b.ny;
+  if (n0x === 0 && n0y === 0) {
+    const len = dist2 || 1;
+    n0x = (p1[0] - p0[0]) / len;
+    n0y = (p1[1] - p0[1]) / len;
+  }
+  if (n1x === 0 && n1y === 0) {
+    const len = dist2 || 1;
+    n1x = (p0[0] - p1[0]) / len;
+    n1y = (p0[1] - p1[1]) / len;
+  }
+  const shapes = [];
+  let mid;
+  if (spec.route === "straight" || dist2 < 0.5) {
+    shapes.push({ t: "line", x1: p0[0], y1: p0[1], x2: p1[0], y2: p1[1], stroke: spec.color, sw: spec.width, dash: spec.dash, opacity: spec.opacity, arrow: spec.arrow });
+    mid = [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2];
+  } else if (spec.route === "curve") {
+    const k = Math.max(18, dist2 * spec.curve);
+    const c = [p0[0] + n0x * k, p0[1] + n0y * k];
+    [p1[0] + n1x * k, p1[1] + n1y * k];
+    const q = [0.25 * p0[0] + 0.5 * c[0] + 0.25 * p1[0], 0.25 * p0[1] + 0.5 * c[1] + 0.25 * p1[1]];
+    shapes.push({ t: "path", pts: [p0, q, p1], closed: false, smooth: true, corner: 0, fill: "none", stroke: spec.color, sw: spec.width, dash: spec.dash, opacity: spec.opacity, arrow: spec.arrow });
+    mid = [q[0], q[1]];
+  } else {
+    const stub = Math.max(0, spec.stub);
+    const a1 = [p0[0] + n0x * stub, p0[1] + n0y * stub];
+    const b1 = [p1[0] + n1x * stub, p1[1] + n1y * stub];
+    const v0 = Math.abs(n0y) >= Math.abs(n0x);
+    const v1 = Math.abs(n1y) >= Math.abs(n1x);
+    let pts;
+    if (v0 && v1) {
+      const midY = (a1[1] + b1[1]) / 2;
+      pts = [p0, a1, [a1[0], midY], [b1[0], midY], b1, p1];
+    } else if (!v0 && !v1) {
+      const midX = (a1[0] + b1[0]) / 2;
+      pts = [p0, a1, [midX, a1[1]], [midX, b1[1]], b1, p1];
+    } else if (v0) {
+      pts = [p0, a1, [a1[0], b1[1]], b1, p1];
+    } else {
+      pts = [p0, a1, [b1[0], a1[1]], b1, p1];
+    }
+    pts = simplify$1(pts);
+    if (pts.length <= 2) {
+      const s = pts[0] ?? p0, e = pts[pts.length - 1] ?? p1;
+      shapes.push({ t: "line", x1: s[0], y1: s[1], x2: e[0], y2: e[1], stroke: spec.color, sw: spec.width, dash: spec.dash, opacity: spec.opacity, arrow: spec.arrow });
+    } else {
+      shapes.push({ t: "path", pts, closed: false, smooth: false, corner: spec.radius, fill: "none", stroke: spec.color, sw: spec.width, dash: spec.dash, opacity: spec.opacity, arrow: spec.arrow });
+    }
+    mid = polylineMidpoint(pts);
+  }
+  if (spec.label) {
+    const off = spec.labelOffset ?? [0, -7];
+    const size = spec.labelSize;
+    const width = measureLineWidth(spec.label, size);
+    shapes.push({
+      t: "text",
+      x: mid[0] + off[0] - width / 2,
+      y: mid[1] + off[1],
+      lines: [spec.label],
+      size,
+      color: spec.labelColor,
+      anchor: "start",
+      weight: 500,
+      italic: false,
+      font: "sans",
+      rot: 0,
+      opacity: spec.opacity
+    });
+  }
+  return shapes;
+}
+const STDLIB = {
+  matrix: {
+    description: "rows x cols heat-map matrix. `values` may be a row-major numeric array; when omitted, fixed-seed illustrative values in [-1, 1] are generated.",
+    params: [
+      "rows",
+      "cols",
+      { name: "values", default: null },
+      { name: "seed", default: 1 },
+      { name: "cell", default: 20 },
+      { name: "gap", default: 3 },
+      { name: "radius", default: 3 },
+      { name: "scale", default: "muted" },
+      { name: "domain", default: null },
+      { name: "showValues", default: false },
+      { name: "digits", default: 2 },
+      { name: "fontSize", default: 8 },
+      { name: "textColor", default: "ink" },
+      { name: "cellStroke", default: "none" },
+      { name: "cellStrokeWidth", default: 0 },
+      { name: "amplitude", default: 1 }
+    ],
+    body: {
+      grid: {
+        rows: "$rows",
+        cols: "$cols",
+        gap: "$gap",
+        children: {
+          map: "$values",
+          count: "= $rows * $cols",
+          as: "v",
+          value: "= (hash($seed, $i, 7) * 2 - 1) * $amplitude",
+          body: {
+            overlay: {
+              align: "center",
+              children: [
+                { rect: { size: ["$cell", "$cell"], radius: "$radius", fill: { scale: "$scale", value: "$v", domain: "$domain" }, stroke: "$cellStroke", strokeWidth: "$cellStrokeWidth" } },
+                { when: "$showValues", text: { value: "= fmt($v, $digits)", size: "$fontSize", color: "$textColor", align: "center" } }
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  tensor: {
+    description: "Stack of matrices along a depth offset. `slices` is a list of {rows, cols, values?, seed?}.",
+    params: [
+      "slices",
+      { name: "offset", default: [12, -9] },
+      { name: "cell", default: 16 },
+      { name: "gap", default: 3 },
+      { name: "radius", default: 3 },
+      { name: "scale", default: "muted" },
+      { name: "showValues", default: false },
+      { name: "fontSize", default: 7 },
+      { name: "amplitude", default: 1 }
+    ],
+    body: {
+      stack: {
+        offset: "$offset",
+        children: {
+          map: "$slices",
+          as: "slice",
+          body: {
+            use: "matrix",
+            args: {
+              rows: "$slice.rows",
+              cols: "$slice.cols",
+              values: "$slice.values",
+              seed: "= if($slice.seed != null, $slice.seed, $i + 1)",
+              amplitude: "= if($slice.amplitude != null, $slice.amplitude, $amplitude)",
+              cell: "$cell",
+              gap: "$gap",
+              radius: "$radius",
+              scale: "$scale",
+              showValues: "$showValues",
+              fontSize: "$fontSize"
+            }
+          }
+        }
+      }
+    }
+  },
+  vector_space: {
+    description: "Elliptical plane patch with vectors from its centre and optional labels. `vectors` is a list of {dx, dy, label?, color?, width?, arrow?, dash?, lx?, ly?}.",
+    params: [
+      { name: "vectors", default: [] },
+      { name: "w", default: 300 },
+      { name: "h", default: 200 },
+      { name: "planeFill", default: "tint" },
+      { name: "planeStroke", default: "teal" },
+      { name: "planeDash", default: true },
+      { name: "vectorColor", default: "teal" },
+      { name: "labelColor", default: "ink" },
+      { name: "labelSize", default: 14 },
+      { name: "vectorWidth", default: 2.4 }
+    ],
+    body: {
+      box: {
+        size: ["$w", "$h"],
+        children: [
+          { ellipse: { id: "plane", at: [0, 0], size: ["$w", "$h"], fill: "$planeFill", stroke: "$planeStroke", strokeWidth: 1.2, dash: "$planeDash" } },
+          {
+            map: "$vectors",
+            as: "vec",
+            body: {
+              place: {
+                ref: "plane.center",
+                to: "tail",
+                child: {
+                  id: "v_$i",
+                  arrow: {
+                    from: [0, 0],
+                    to: ["$vec.dx", "$vec.dy"],
+                    stroke: "= if($vec.color != null, $vec.color, $vectorColor)",
+                    strokeWidth: "= if($vec.width != null, $vec.width, $vectorWidth)",
+                    arrow: "= if($vec.arrow != null, $vec.arrow, true)",
+                    dash: "= if($vec.dash != null, $vec.dash, false)"
+                  }
+                }
+              }
+            }
+          },
+          {
+            map: "$vectors",
+            as: "vec",
+            body: {
+              when: "= $vec.label != null",
+              place: {
+                ref: "v_$i.head",
+                gap: 5,
+                to: "center",
+                offset: ["= if($vec.lx != null, $vec.lx, 0)", "= if($vec.ly != null, $vec.ly, -4)"],
+                child: {
+                  text: {
+                    value: "$vec.label",
+                    size: "$labelSize",
+                    align: "center",
+                    weight: 500,
+                    color: "= if($vec.labelColor != null, $vec.labelColor, $labelColor)"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  layer_stack: {
+    description: "Vertical stack of labelled layer boxes connected top-to-bottom. `layers` is a list of labels.",
+    params: [
+      "layers",
+      { name: "gap", default: 26 },
+      { name: "width", default: 150 },
+      { name: "height", default: 34 },
+      { name: "radius", default: 10 },
+      { name: "fill", default: "card" },
+      { name: "stroke", default: "border" },
+      { name: "color", default: "muted" },
+      { name: "arrow", default: true },
+      { name: "route", default: "straight" },
+      { name: "fontSize", default: 14 },
+      { name: "textColor", default: "ink" }
+    ],
+    body: {
+      column: {
+        gap: "$gap",
+        children: [
+          {
+            map: "$layers",
+            as: "layer",
+            body: {
+              group: {
+                id: "layer_$i",
+                padding: 0,
+                frame: { fill: "$fill", stroke: "$stroke", strokeWidth: 1.2, radius: "$radius" },
+                children: {
+                  overlay: {
+                    size: ["$width", "$height"],
+                    align: "center",
+                    children: [{ text: { value: "$layer", size: "$fontSize", color: "$textColor", align: "center" } }]
+                  }
+                }
+              }
+            }
+          },
+          {
+            map: { count: "= len($layers) - 1", as: "k" },
+            body: {
+              connect: {
+                from: "layer_$k.bottom",
+                to: "layer_${$k + 1}.top",
+                route: "$route",
+                color: "$color",
+                arrow: "$arrow",
+                stub: 8
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  operator_flow: {
+    description: "Row or column of operator boxes connected by arrows. `ops` is a list of labels.",
+    params: [
+      "ops",
+      { name: "direction", default: "row" },
+      { name: "gap", default: 30 },
+      { name: "boxWidth", default: 112 },
+      { name: "boxHeight", default: 44 },
+      { name: "radius", default: 12 },
+      { name: "fill", default: "card" },
+      { name: "stroke", default: "border" },
+      { name: "color", default: "muted" },
+      { name: "arrow", default: true },
+      { name: "route", default: "straight" },
+      { name: "fontSize", default: 15 },
+      { name: "textColor", default: "ink" },
+      { name: "stub", default: 6 }
+    ],
+    body: {
+      arrange: {
+        direction: "$direction",
+        gap: "$gap",
+        children: [
+          {
+            map: "$ops",
+            as: "op",
+            body: {
+              group: {
+                id: "op_$i",
+                padding: 0,
+                frame: { fill: "$fill", stroke: "$stroke", strokeWidth: 1.2, radius: "$radius" },
+                children: {
+                  overlay: {
+                    size: ["$boxWidth", "$boxHeight"],
+                    align: "center",
+                    children: [{ text: { value: "$op", size: "$fontSize", color: "$textColor", align: "center" } }]
+                  }
+                }
+              }
+            }
+          },
+          {
+            map: { count: "= len($ops) - 1", as: "k" },
+            body: {
+              connect: {
+                from: 'op_$k.${if($direction == "row", "right", "bottom")}',
+                to: 'op_${$k + 1}.${if($direction == "row", "left", "top")}',
+                route: "$route",
+                color: "$color",
+                arrow: "$arrow",
+                stub: "$stub"
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  matrix_relation: {
+    description: "Matrix with optional row and column group brackets (merged bars). `rowGroups`/`colGroups` are lists of {label, span}.",
+    params: [
+      "rows",
+      "cols",
+      { name: "values", default: null },
+      { name: "seed", default: 1 },
+      { name: "cell", default: 20 },
+      { name: "gap", default: 3 },
+      { name: "radius", default: 3 },
+      { name: "scale", default: "muted" },
+      { name: "domain", default: null },
+      { name: "showValues", default: false },
+      { name: "digits", default: 2 },
+      { name: "fontSize", default: 8 },
+      { name: "rowGroups", default: null },
+      { name: "colGroups", default: null },
+      { name: "bracket", default: 8 },
+      { name: "bracketGap", default: 12 },
+      { name: "bracketColor", default: "teal" },
+      { name: "labelSize", default: 12 },
+      { name: "labelColor", default: "ink" }
+    ],
+    body: {
+      overlay: {
+        children: [
+          {
+            use: "matrix",
+            id: "m",
+            args: {
+              rows: "$rows",
+              cols: "$cols",
+              values: "$values",
+              seed: "$seed",
+              cell: "$cell",
+              gap: "$gap",
+              radius: "$radius",
+              scale: "$scale",
+              domain: "$domain",
+              showValues: "$showValues",
+              digits: "$digits",
+              fontSize: "$fontSize"
+            }
+          },
+          {
+            when: "= $colGroups != null",
+            place: {
+              ref: "m.top",
+              to: "bottom",
+              gap: "$bracketGap",
+              child: {
+                arrange: {
+                  direction: "row",
+                  gap: "$gap",
+                  children: {
+                    map: "$colGroups",
+                    as: "g",
+                    body: {
+                      merge: {
+                        direction: "row",
+                        gap: "$gap",
+                        label: "$g.label",
+                        labelSide: "top",
+                        labelSize: "$labelSize",
+                        labelColor: "$labelColor",
+                        frame: { fill: "$bracketColor", stroke: "none", radius: 3 },
+                        children: { repeat: "$g.span", as: "k", body: { space: { size: ["$cell", "$bracket"] } } }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            when: "= $rowGroups != null",
+            place: {
+              ref: "m.right",
+              to: "left",
+              gap: "$bracketGap",
+              child: {
+                arrange: {
+                  direction: "column",
+                  gap: "$gap",
+                  children: {
+                    map: "$rowGroups",
+                    as: "g",
+                    body: {
+                      merge: {
+                        direction: "column",
+                        gap: "$gap",
+                        label: "$g.label",
+                        labelSide: "left",
+                        labelSize: "$labelSize",
+                        labelColor: "$labelColor",
+                        frame: { fill: "$bracketColor", stroke: "none", radius: 3 },
+                        children: { repeat: "$g.span", as: "k", body: { space: { size: ["$bracket", "$cell"] } } }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+};
+const DEFAULT_LIMITS = { maxElements: 4e3, maxInstances: 3e3, maxDepth: 48, maxItems: 512, maxDefs: 64 };
+const COMPOSE_OPS = [
+  "rect",
+  "ellipse",
+  "text",
+  "math",
+  "line",
+  "arrow",
+  "path",
+  "space",
+  "row",
+  "column",
+  "grid",
+  "stack",
+  "overlay",
+  "box",
+  "group",
+  "merge",
+  "arrange",
+  "map",
+  "repeat",
+  "use",
+  "transform",
+  "place",
+  "connect"
+];
+const OPS = new Set(COMPOSE_OPS);
+const META_KEYS = /* @__PURE__ */ new Set(["id", "when", "args"]);
+const CONTAINER_KEYS = /* @__PURE__ */ new Set([
+  "at",
+  "children",
+  "child",
+  "direction",
+  "gap",
+  "cols",
+  "rows",
+  "offset",
+  "size",
+  "align",
+  "justify",
+  "padding",
+  "frame",
+  "fill",
+  "stroke",
+  "strokeWidth",
+  "radius",
+  "dash",
+  "title",
+  "titleSize",
+  "titleColor",
+  "titleWeight",
+  "titleAlign",
+  "titleGap",
+  "label",
+  "labelSide",
+  "labelSize",
+  "labelColor",
+  "labelGap",
+  "labelWeight"
+]);
+const FRAME_KEYS = ["fill", "stroke", "strokeWidth", "radius", "dash", "opacity"];
+const CONNECT_KEYS = /* @__PURE__ */ new Set([
+  "from",
+  "to",
+  "route",
+  "color",
+  "width",
+  "style",
+  "stroke",
+  "arrow",
+  "label",
+  "labelColor",
+  "labelSize",
+  "labelOffset",
+  "stub",
+  "radius",
+  "gap",
+  "curve",
+  "front",
+  "opacity"
+]);
+const joinPath = (parent, seg) => parent ? `${parent}/${seg}` : seg;
+const ID_RE = /^[A-Za-z_][A-Za-z0-9_-]*$/;
+const VAR_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+function rotatedBoxBounds(left, top, w, h, cx, cy, deg) {
+  const rad = deg * Math.PI / 180;
+  const cos = Math.cos(rad), sin = Math.sin(rad);
+  const xs = [], ys = [];
+  for (const [px, py] of [[left, top], [left + w, top], [left + w, top + h], [left, top + h]]) {
+    xs.push(cx + (px - cx) * cos - (py - cy) * sin);
+    ys.push(cy + (px - cx) * sin + (py - cy) * cos);
+  }
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
+function shapeBounds(s) {
+  switch (s.t) {
+    case "rect": {
+      if (!s.rot) return [s.x, s.y, s.x + s.w, s.y + s.h];
+      const cx = s.x + s.w / 2, cy = s.y + s.h / 2;
+      return rotatedBoxBounds(cx - s.w / 2, cy - s.h / 2, s.w, s.h, cx, cy, s.rot);
+    }
+    case "ellipse": {
+      if (!s.rot) return [s.cx - s.rx, s.cy - s.ry, s.cx + s.rx, s.cy + s.ry];
+      const rad = s.rot * Math.PI / 180, c = Math.abs(Math.cos(rad)), sn = Math.abs(Math.sin(rad));
+      const hw = Math.hypot(s.rx * c, s.ry * sn), hh = Math.hypot(s.rx * sn, s.ry * c);
+      return [s.cx - hw, s.cy - hh, s.cx + hw, s.cy + hh];
+    }
+    case "line":
+      return [Math.min(s.x1, s.x2), Math.min(s.y1, s.y2), Math.max(s.x1, s.x2), Math.max(s.y1, s.y2)];
+    case "path": {
+      const xs = s.pts.map((p) => p[0]), ys = s.pts.map((p) => p[1]);
+      return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    }
+    case "text": {
+      const w = Math.max(1, ...s.lines.map((l) => measureLineWidth(l, s.size)));
+      const h = s.lines.length * s.size * TEXT_LINE_HEIGHT;
+      const left = s.anchor === "start" ? s.x : s.anchor === "middle" ? s.x - w / 2 : s.x - w;
+      const top = s.y - s.size * 0.95;
+      if (!s.rot) return [left, top, left + w, top + h];
+      const cx = s.x, cy = s.y - s.size * 0.35 - (s.lines.length - 1) * s.size * 0.625;
+      return rotatedBoxBounds(left, top, w, h, cx, cy, s.rot);
+    }
+  }
+}
+function boundsOf(shapes) {
+  if (!shapes.length) return null;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const s of shapes) {
+    const [a, b, c, d] = shapeBounds(s);
+    minX = Math.min(minX, a);
+    minY = Math.min(minY, b);
+    maxX = Math.max(maxX, c);
+    maxY = Math.max(maxY, d);
+  }
+  return [minX, minY, maxX, maxY];
+}
+function normalizeShapes(shapes, ports) {
+  const b = boundsOf(shapes);
+  if (!b) return { shapes, w: 0, h: 0, ...ports ? { ports } : {} };
+  const [minX, minY, maxX, maxY] = b;
+  const shifted = shapes.map((s) => translateShape(s, -minX, -minY));
+  let outPorts;
+  if (ports) {
+    outPorts = {};
+    for (const [k, p] of Object.entries(ports)) outPorts[k] = [p[0] - minX, p[1] - minY, p[2], p[3]];
+  }
+  return { shapes: shifted, w: maxX - minX, h: maxY - minY, ...outPorts ? { ports: outPorts } : {} };
+}
+function normalizeAnchored(shapes, ports) {
+  const b = boundsOf(shapes);
+  if (!b) return { shapes, w: 0, h: 0, ...ports ? { ports } : {} };
+  const [minX, minY, maxX, maxY] = b;
+  const ox = Math.min(0, minX), oy = Math.min(0, minY);
+  const ex = Math.max(0, maxX), ey = Math.max(0, maxY);
+  const shifted = shapes.map((s) => translateShape(s, -ox, -oy));
+  let outPorts;
+  if (ports) {
+    outPorts = {};
+    for (const [k, p] of Object.entries(ports)) outPorts[k] = [p[0] - ox, p[1] - oy, p[2], p[3]];
+  }
+  return { shapes: shifted, w: ex - ox, h: ey - oy, ...outPorts ? { ports: outPorts } : {} };
+}
+function resolvePair(raw, env, path2, fallback) {
+  if (raw === void 0 || raw === null) return fallback;
+  const v = resolveValue(raw, env, path2);
+  if (typeof v === "number" && Number.isFinite(v)) return [v, v];
+  if (Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === "number" && Number.isFinite(n))) return [v[0], v[1]];
+  return fail$1("COMPOSE_FIELD", path2, `Expected a number or [x, y], received ${JSON.stringify(v)}`);
+}
+function resolveSize(raw, env, path2) {
+  if (raw === void 0 || raw === null) fail$1("COMPOSE_FIELD", path2, "Missing required size [w, h]");
+  const v = resolveValue(raw, env, path2);
+  if (typeof v === "number" && Number.isFinite(v) && v >= 0) return [v, v];
+  if (Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === "number" && Number.isFinite(n) && n >= 0)) return [v[0], v[1]];
+  return fail$1("COMPOSE_FIELD", path2, `Expected size [w, h], received ${JSON.stringify(v)}`);
+}
+function resolvePadding(raw, env, path2, fallback) {
+  if (raw === void 0 || raw === null) return [fallback, fallback, fallback, fallback];
+  const v = resolveValue(raw, env, path2);
+  if (typeof v === "number" && Number.isFinite(v)) return [v, v, v, v];
+  if (Array.isArray(v) && v.every((n) => typeof n === "number" && Number.isFinite(n))) {
+    if (v.length === 2) return [v[0], v[1], v[0], v[1]];
+    if (v.length === 4) return [v[0], v[1], v[2], v[3]];
+  }
+  return fail$1("COMPOSE_FIELD", path2, "padding must be a number, [x, y] or [left, top, right, bottom]");
+}
+function resolveGap(raw, env, path2, fallback) {
+  if (raw === void 0 || raw === null) return [fallback, fallback];
+  const v = resolveValue(raw, env, path2);
+  if (typeof v === "number" && Number.isFinite(v)) return [v, v];
+  if (Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === "number" && Number.isFinite(n))) return [v[0], v[1]];
+  return fail$1("COMPOSE_FIELD", path2, "gap must be a number or [x, y]");
+}
+function resolveAlign(raw, env, path2, fallback) {
+  if (raw === void 0 || raw === null) return fallback;
+  const v = resolveString(raw, env, path2, fallback);
+  if (v !== "start" && v !== "center" && v !== "end") fail$1("COMPOSE_FIELD", path2, 'align must be "start", "center" or "end"');
+  return v;
+}
+function resolveJustify(raw, env, path2) {
+  if (raw === void 0 || raw === null) return "start";
+  const v = resolveString(raw, env, path2, "start");
+  if (v !== "start" && v !== "center" && v !== "end" && v !== "between") fail$1("COMPOSE_FIELD", path2, 'justify must be "start", "center", "end" or "between"');
+  return v;
+}
+function unknownKeys(obj, allowed, path2) {
+  for (const key of Object.keys(obj)) {
+    if (!allowed.has(key)) fail$1("COMPOSE_UNKNOWN_FIELD", `${path2}/${key}`, `Unknown field "${key}"`, `Allowed: ${[...allowed].join(", ")}`);
+  }
+}
+function parseParam(raw, path2) {
+  if (typeof raw === "string") {
+    if (!VAR_RE.test(raw)) fail$1("COMPOSE_DEF", path2, `Invalid parameter name "${raw}"`);
+    return { name: raw };
+  }
+  if (isRecord$1(raw) && typeof raw.name === "string") {
+    unknownKeys(raw, /* @__PURE__ */ new Set(["name", "default"]), path2);
+    if (!VAR_RE.test(raw.name)) fail$1("COMPOSE_DEF", path2, `Invalid parameter name "${raw.name}"`);
+    return { name: raw.name, ...raw.default !== void 0 ? { default: raw.default } : {} };
+  }
+  return fail$1("COMPOSE_DEF", path2, "Parameter must be a name or {name, default}");
+}
+function parseDef(name2, raw, path2, builtin = false) {
+  if (!ID_RE.test(name2)) fail$1("COMPOSE_DEF", path2, `Invalid component name "${name2}"`);
+  if (!isRecord$1(raw)) fail$1("COMPOSE_DEF", path2, `Component "${name2}" must be an object`);
+  unknownKeys(raw, /* @__PURE__ */ new Set(["params", "defaults", "let", "body", "description"]), path2);
+  if (raw.body === void 0) fail$1("COMPOSE_DEF", `${path2}/body`, `Component "${name2}" requires a body`);
+  const paramsRaw = raw.params === void 0 ? [] : raw.params;
+  if (!Array.isArray(paramsRaw)) fail$1("COMPOSE_DEF", `${path2}/params`, "params must be a list");
+  const params = paramsRaw.map((p, i) => parseParam(p, `${path2}/params/${i}`));
+  const seen = /* @__PURE__ */ new Set();
+  for (const p of params) {
+    if (seen.has(p.name)) fail$1("COMPOSE_DEF", `${path2}/params`, `Duplicate parameter "${p.name}"`);
+    seen.add(p.name);
+  }
+  const defaults2 = {};
+  if (raw.defaults !== void 0) {
+    if (!isRecord$1(raw.defaults)) fail$1("COMPOSE_DEF", `${path2}/defaults`, "defaults must be an object");
+    for (const [k, v] of Object.entries(raw.defaults)) {
+      if (!seen.has(k)) fail$1("COMPOSE_DEF", `${path2}/defaults/${k}`, `Default "${k}" does not name a parameter of "${name2}"`);
+      defaults2[k] = v;
+    }
+  }
+  const lets = {};
+  if (raw.let !== void 0) {
+    if (!isRecord$1(raw.let)) fail$1("COMPOSE_DEF", `${path2}/let`, "let must be an object of name: expression");
+    for (const [k, v] of Object.entries(raw.let)) {
+      if (!VAR_RE.test(k)) fail$1("COMPOSE_DEF", `${path2}/let/${k}`, `Invalid local binding name "${k}"`);
+      if (seen.has(k)) fail$1("COMPOSE_DEF", `${path2}/let/${k}`, `Local binding "${k}" collides with a parameter`);
+      lets[k] = v;
+    }
+  }
+  return { name: name2, params, defaults: defaults2, lets, body: raw.body };
+}
+const themeColor = (ctx, raw, env, path2, fallback) => paletteColor(ctx.theme, raw, env, path2, paletteColor(ctx.theme, fallback, env, path2, "none"));
+function resolveFrame(op, props, env, path2, ctx) {
+  const raw = props.frame;
+  const hasShorthand = FRAME_KEYS.some((k) => props[k] !== void 0);
+  if (raw === false) return null;
+  const on = raw === true || isRecord$1(raw) || hasShorthand || op === "group" || op === "merge";
+  if (!on) return null;
+  if (raw !== void 0 && raw !== true && raw !== false && !isRecord$1(raw)) fail$1("COMPOSE_FIELD", `${path2}/frame`, "frame must be a boolean or an object");
+  const src = isRecord$1(raw) ? raw : {};
+  unknownKeys(src, new Set(FRAME_KEYS), `${path2}/frame`);
+  const base = op === "group" ? { fill: "card", stroke: "border", strokeWidth: 1.2, radius: 14 } : op === "merge" ? { fill: "none", stroke: "border", strokeWidth: 1.2, radius: 6 } : { fill: "none", stroke: "border", strokeWidth: 1.2, radius: 8 };
+  const pick = (key) => props[key] !== void 0 ? props[key] : src[key];
+  return {
+    fill: themeColor(ctx, pick("fill"), env, `${path2}/frame/fill`, base.fill),
+    stroke: themeColor(ctx, pick("stroke"), env, `${path2}/frame/stroke`, base.stroke),
+    strokeWidth: resolveNumber(pick("strokeWidth"), env, `${path2}/frame/strokeWidth`, base.strokeWidth),
+    radius: resolveNumber(pick("radius"), env, `${path2}/frame/radius`, base.radius),
+    dash: resolveBool(pick("dash"), env, `${path2}/frame/dash`, false),
+    opacity: resolveNumber(pick("opacity"), env, `${path2}/frame/opacity`, 1)
+  };
+}
+function recordConnector(raw, env, path2, scope2, ctx) {
+  if (!isRecord$1(raw)) fail$1("COMPOSE_FIELD", path2, "connect must be an object");
+  unknownKeys(raw, CONNECT_KEYS, path2);
+  const from = resolveString(raw.from, env, `${path2}/from`);
+  const to = resolveString(raw.to, env, `${path2}/to`);
+  const routeRaw = resolveString(raw.route, env, `${path2}/route`, "orthogonal");
+  if (routeRaw !== "straight" && routeRaw !== "orthogonal" && routeRaw !== "curve") {
+    fail$1("COMPOSE_FIELD", `${path2}/route`, 'route must be "straight", "orthogonal" or "curve"');
+  }
+  const styleRaw = raw.style !== void 0 ? resolveString(raw.style, env, `${path2}/style`, "solid") : raw.stroke !== void 0 ? resolveString(raw.stroke, env, `${path2}/stroke`, "solid") : "solid";
+  if (styleRaw !== "solid" && styleRaw !== "dashed") fail$1("COMPOSE_FIELD", `${path2}/style`, 'style must be "solid" or "dashed"');
+  const color2 = themeColor(ctx, raw.color, env, `${path2}/color`, "muted");
+  const label = raw.label !== void 0 ? resolveString(raw.label, env, `${path2}/label`) : void 0;
+  const gapRaw = raw.gap === void 0 ? [0, 0] : resolveGap(raw.gap, env, `${path2}/gap`, 0);
+  const offsetRaw = raw.labelOffset === void 0 ? null : resolvePair(raw.labelOffset, env, `${path2}/labelOffset`, [0, -7]);
+  ctx.connectors.push({
+    from,
+    to,
+    route: routeRaw,
+    color: color2,
+    width: resolveNumber(raw.width, env, `${path2}/width`, 1.8),
+    dash: styleRaw === "dashed",
+    arrow: resolveBool(raw.arrow, env, `${path2}/arrow`, true),
+    ...label ? { label } : {},
+    labelColor: themeColor(ctx, raw.labelColor, env, `${path2}/labelColor`, raw.color !== void 0 ? color2 : "ink"),
+    labelSize: resolveNumber(raw.labelSize, env, `${path2}/labelSize`, 13),
+    labelOffset: offsetRaw,
+    stub: resolveNumber(raw.stub, env, `${path2}/stub`, 16),
+    radius: resolveNumber(raw.radius, env, `${path2}/radius`, 10),
+    gapStart: gapRaw[0],
+    gapEnd: gapRaw[1],
+    curve: resolveNumber(raw.curve, env, `${path2}/curve`, 0.45),
+    front: resolveBool(raw.front, env, `${path2}/front`, false),
+    opacity: resolveNumber(raw.opacity, env, `${path2}/opacity`, 1),
+    scope: scope2,
+    path: path2
+  });
+}
+const nextSeg = (counters, key) => {
+  const n = counters[key] ?? 0;
+  counters[key] = n + 1;
+  return `${key}${n}`;
+};
+function nodeAt(item, env, path2) {
+  const opKeys = Object.keys(item).filter((k) => !META_KEYS.has(k));
+  const props = item[opKeys[0]];
+  if (!isRecord$1(props) || props.at === void 0) return void 0;
+  const v = resolveValue(props.at, env, `${path2}/at`);
+  if (v === "center") return "center";
+  if (Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === "number" && Number.isFinite(n))) return [v[0], v[1]];
+  return fail$1("COMPOSE_FIELD", `${path2}/at`, 'at must be [x, y] or "center"');
+}
+function expandItems(childrenRaw, env, basePath, ctx, containerPath) {
+  const items2 = Array.isArray(childrenRaw) ? childrenRaw : childrenRaw === void 0 || childrenRaw === null ? [] : [childrenRaw];
+  const out = [];
+  const counters = {};
+  items2.forEach((item, i) => expandItem(item, env, `${basePath}/children/${i}`, ctx, containerPath, out, counters));
+  return out;
+}
+function expandItem(item, env, path2, ctx, containerPath, out, counters) {
+  if (!isRecord$1(item)) fail$1("COMPOSE_NODE", path2, "Child must be an object");
+  if (item.when !== void 0 && !isTruthy(resolveValue(item.when, env, `${path2}/when`))) return;
+  if ("map" in item) {
+    unknownKeys(item, /* @__PURE__ */ new Set(["map", "as", "count", "value", "body", "index", "when"]), path2);
+    if (isRecord$1(item.map) && ("count" in item.map || "body" in item.map)) {
+      unknownKeys(item.map, /* @__PURE__ */ new Set(["count", "as", "index", "value", "body"]), `${path2}/map`);
+      expandMap({ ...item.map, ...item, map: null }, env, path2, ctx, containerPath, out, counters);
+      return;
+    }
+    expandMap(item, env, path2, ctx, containerPath, out, counters);
+    return;
+  }
+  if ("repeat" in item) {
+    unknownKeys(item, /* @__PURE__ */ new Set(["repeat", "as", "body", "when"]), path2);
+    expandMap({ map: null, count: item.repeat, as: item.as, body: item.body }, env, path2, ctx, containerPath, out, counters);
+    return;
+  }
+  if ("connect" in item) {
+    const extra = Object.keys(item).filter((k) => k !== "connect" && k !== "when");
+    if (extra.length) fail$1("COMPOSE_UNKNOWN_FIELD", `${path2}/${extra[0]}`, `"${extra[0]}" cannot be combined with connect`);
+    recordConnector(item.connect, env, `${path2}/connect`, containerPath, ctx);
+    return;
+  }
+  if ("place" in item) {
+    const extra = Object.keys(item).filter((k) => k !== "place" && k !== "when");
+    if (extra.length) fail$1("COMPOSE_UNKNOWN_FIELD", `${path2}/${extra[0]}`, `"${extra[0]}" cannot be combined with place`);
+    out.push({ kind: "place", spec: item.place, path: `${path2}/place`, autoSeg: nextSeg(counters, "place"), env });
+    return;
+  }
+  const opKeys = Object.keys(item).filter((k) => !META_KEYS.has(k));
+  const autoSeg = nextSeg(counters, opKeys[0] ?? "node");
+  const built = buildNode(item, env, containerPath, autoSeg, path2.slice(0, path2.lastIndexOf("/children")), ctx);
+  if (!built) return;
+  const at = nodeAt(item, env, path2);
+  out.push({ kind: "node", seg: built.seg, built, ...at !== void 0 ? { at } : {} });
+}
+function expandMap(spec, env, path2, ctx, containerPath, out, counters) {
+  if (spec.body === void 0) fail$1("COMPOSE_MAP", `${path2}/body`, "map requires a body node");
+  const asName = spec.as !== void 0 ? resolveString(spec.as, env, `${path2}/as`, "v") : "v";
+  const indexName = spec.index !== void 0 ? resolveString(spec.index, env, `${path2}/index`, "i") : "i";
+  if (!VAR_RE.test(asName)) fail$1("COMPOSE_MAP", `${path2}/as`, `Invalid map variable name "${asName}"`);
+  if (!VAR_RE.test(indexName)) fail$1("COMPOSE_MAP", `${path2}/index`, `Invalid index variable name "${indexName}"`);
+  const over = resolveValue(spec.map, env, `${path2}/map`);
+  let count;
+  let values = null;
+  if (Array.isArray(over)) {
+    values = over;
+    count = over.length;
+  } else if (over === null || over === void 0) {
+    if (spec.count === void 0) fail$1("COMPOSE_MAP", `${path2}/map`, 'map needs an array value or a "count" expression');
+    count = Math.floor(resolveNumber(spec.count, env, `${path2}/count`));
+  } else if (typeof over === "number" && Number.isFinite(over)) count = Math.floor(over);
+  else fail$1("COMPOSE_MAP_TYPE", `${path2}/map`, `map expects an array, a number or null, received ${typeof over}`);
+  if (!(count >= 0)) fail$1("COMPOSE_MAP", `${path2}/count`, "map count must be >= 0");
+  if (count > ctx.limits.maxItems) fail$1("COMPOSE_LIMIT", `${path2}/map`, `map would expand ${count} items (limit ${ctx.limits.maxItems})`);
+  for (let i = 0; i < count; i++) {
+    const base = childEnv(env, { [asName]: void 0, [indexName]: i, n: count });
+    const v = values ? values[i] : spec.value !== void 0 ? resolveValue(spec.value, base, `${path2}/value`) : i;
+    const iterEnv = childEnv(env, { [asName]: v, [indexName]: i, n: count });
+    expandItem(spec.body, iterEnv, `${path2}/body`, ctx, containerPath, out, counters);
+  }
+}
+function buildNode(raw, env, parentPath, autoSeg, diagParent, ctx) {
+  const diagPath = `${diagParent}/${autoSeg}`;
+  if (!isRecord$1(raw)) fail$1("COMPOSE_NODE", diagPath, "Node must be an object");
+  if (raw.when !== void 0 && !isTruthy(resolveValue(raw.when, env, `${diagPath}/when`))) return null;
+  const opKeys = Object.keys(raw).filter((k) => !META_KEYS.has(k));
+  if (opKeys.length === 0) fail$1("COMPOSE_EMPTY_NODE", diagPath, "Node has no operation", `Use one of: ${COMPOSE_OPS.join(", ")}`);
+  if (opKeys.length > 1) fail$1("COMPOSE_AMBIGUOUS_NODE", diagPath, `Node combines several operations (${opKeys.join(", ")})`, "A node carries exactly one operation key plus optional id and when.");
+  const op = opKeys[0];
+  if (!OPS.has(op)) fail$1("COMPOSE_UNKNOWN_OP", `${diagPath}/${op}`, `Unknown operation "${op}"`, `Available: ${COMPOSE_OPS.join(", ")}`);
+  if (op !== "use" && raw.args !== void 0) fail$1("COMPOSE_UNKNOWN_FIELD", `${diagPath}/args`, '"args" is only valid on a use node');
+  if (++ctx.instances > ctx.limits.maxInstances) fail$1("COMPOSE_LIMIT", diagPath, `Expansion exceeds ${ctx.limits.maxInstances} nodes`);
+  const rawProps = op === "use" ? { use: raw.use, ...raw.args !== void 0 ? { args: raw.args } : {} } : raw[op];
+  let props = rawProps;
+  let innerId;
+  if (op !== "use" && isRecord$1(rawProps) && rawProps.id !== void 0) {
+    innerId = rawProps.id;
+    const { id: _drop, ...rest } = rawProps;
+    props = rest;
+  }
+  const idRaw = raw.id !== void 0 ? raw.id : innerId;
+  const id2 = idRaw !== void 0 ? resolveString(idRaw, env, `${diagPath}/id`) : void 0;
+  if (id2 !== void 0 && !ID_RE.test(id2)) {
+    fail$1("COMPOSE_ID", `${diagPath}/id`, `Invalid node id "${id2}"`, 'IDs start with a letter or underscore and use letters, digits, "_" or "-".');
+  }
+  const seg = id2 ?? autoSeg;
+  const ownPath = joinPath(parentPath, seg);
+  const built = buildOp(op, props, env, diagPath, ownPath, ctx, seg);
+  if (!built) return null;
+  built.seg = seg;
+  if (id2 !== void 0) built.id = id2;
+  return built;
+}
+function buildOp(op, props, env, diagPath, ownPath, ctx, seg) {
+  const p = `${diagPath}/${op}`;
+  if (op === "connect") {
+    recordConnector(props, env, p, ownPath, ctx);
+    return { seg, w: 0, h: 0, shapes: [], children: [] };
+  }
+  if (op === "use") return buildUse(props, env, p, ownPath, ctx, seg);
+  if (!isRecord$1(props)) fail$1("COMPOSE_FIELD", p, `"${op}" expects an object of properties`);
+  switch (op) {
+    case "rect":
+      return buildRect(props, env, p, ctx);
+    case "ellipse":
+      return buildEllipse(props, env, p, ctx);
+    case "text":
+      return buildText(props, env, p, ctx, false);
+    case "math":
+      return buildText(props, env, p, ctx, true);
+    case "line":
+      return buildSegment(props, env, p, ctx, false);
+    case "arrow":
+      return buildSegment(props, env, p, ctx, true);
+    case "path":
+      return buildPath(props, env, p, ctx);
+    case "space": {
+      unknownKeys(props, /* @__PURE__ */ new Set(["size", "at"]), p);
+      const [w, h] = resolveSize(props.size, env, `${p}/size`);
+      return { seg, w, h, shapes: [], children: [] };
+    }
+    case "transform":
+      return buildTransform(props, env, p, ownPath, ctx);
+    case "place":
+      return fail$1("COMPOSE_PLACE_CONTEXT", p, '"place" is only valid as a child of overlay or box', "Move the place node into an overlay/box children list.");
+    case "map":
+    case "repeat": {
+      return buildContainer("row", { gap: 12, children: props }, env, p, ownPath, ctx, seg, `${diagPath}/${op}`);
+    }
+    default:
+      return buildContainer(op, props, env, p, ownPath, ctx, seg, `${diagPath}/${op}`);
+  }
+}
+function buildRect(props, env, p, ctx) {
+  unknownKeys(props, /* @__PURE__ */ new Set(["size", "width", "height", "at", "radius", "fill", "stroke", "strokeWidth", "dash", "opacity", "rotate"]), p);
+  let size;
+  if (props.size !== void 0) size = resolveSize(props.size, env, `${p}/size`);
+  else if (props.width !== void 0 && props.height !== void 0) size = [resolveNumber(props.width, env, `${p}/width`), resolveNumber(props.height, env, `${p}/height`)];
+  else return fail$1("COMPOSE_FIELD", `${p}/size`, "rect requires size: [w, h]");
+  const [w, h] = size;
+  if (!(w >= 0) || !(h >= 0)) fail$1("COMPOSE_FIELD", `${p}/size`, "rect size must be non-negative");
+  const at = resolvePair(props.at, env, `${p}/at`, [0, 0]);
+  const radius = resolveNumber(props.radius, env, `${p}/radius`, 0);
+  const fill = themeColor(ctx, props.fill, env, `${p}/fill`, "card");
+  const stroke = themeColor(ctx, props.stroke, env, `${p}/stroke`, "none");
+  const sw = resolveNumber(props.strokeWidth, env, `${p}/strokeWidth`, 1.2);
+  const dash = resolveBool(props.dash, env, `${p}/dash`, false);
+  const opacity = resolveNumber(props.opacity, env, `${p}/opacity`, 1);
+  const rot = resolveNumber(props.rotate, env, `${p}/rotate`, 0);
+  const shape2 = { t: "rect", x: at[0], y: at[1], w, h, r: Math.max(0, Math.min(radius, w / 2, h / 2)), rot, fill, stroke, sw, dash, opacity };
+  const n = normalizeShapes([shape2]);
+  return { seg: "", w: n.w, h: n.h, shapes: n.shapes, children: [] };
+}
+function buildEllipse(props, env, p, ctx) {
+  unknownKeys(props, /* @__PURE__ */ new Set(["size", "rx", "ry", "at", "fill", "stroke", "strokeWidth", "dash", "opacity", "rotate"]), p);
+  let rx, ry;
+  if (props.size !== void 0) {
+    const [w, h] = resolveSize(props.size, env, `${p}/size`);
+    rx = w / 2;
+    ry = h / 2;
+  } else if (props.rx !== void 0 && props.ry !== void 0) {
+    rx = resolveNumber(props.rx, env, `${p}/rx`);
+    ry = resolveNumber(props.ry, env, `${p}/ry`);
+  } else return fail$1("COMPOSE_FIELD", `${p}/size`, "ellipse requires size: [w, h] or rx and ry");
+  const at = resolvePair(props.at, env, `${p}/at`, [0, 0]);
+  const fill = themeColor(ctx, props.fill, env, `${p}/fill`, "none");
+  const stroke = themeColor(ctx, props.stroke, env, `${p}/stroke`, "ink");
+  const sw = resolveNumber(props.strokeWidth, env, `${p}/strokeWidth`, 1.2);
+  const dash = resolveBool(props.dash, env, `${p}/dash`, false);
+  const opacity = resolveNumber(props.opacity, env, `${p}/opacity`, 1);
+  const rot = resolveNumber(props.rotate, env, `${p}/rotate`, 0);
+  const shape2 = { t: "ellipse", cx: at[0] + rx, cy: at[1] + ry, rx, ry, rot, fill, stroke, sw, dash, opacity };
+  const n = normalizeShapes([shape2]);
+  return { seg: "", w: n.w, h: n.h, shapes: n.shapes, children: [] };
+}
+function buildText(props, env, p, ctx, math) {
+  unknownKeys(props, /* @__PURE__ */ new Set(["value", "size", "color", "weight", "italic", "font", "align", "width", "at", "opacity", "rotate", "lineHeight"]), p);
+  if (props.value === void 0) fail$1("COMPOSE_FIELD", `${p}/value`, "text requires a value");
+  const rawValue = resolveValue(props.value, env, `${p}/value`);
+  const value = typeof rawValue === "string" ? rawValue : typeof rawValue === "number" || typeof rawValue === "boolean" ? String(rawValue) : fail$1("COMPOSE_FIELD", `${p}/value`, `text value must resolve to a string, received ${typeof rawValue}`);
+  const size = resolveNumber(props.size, env, `${p}/size`, 15);
+  if (size < 4 || size > 96) fail$1("COMPOSE_FIELD", `${p}/size`, "font size must be between 4 and 96");
+  const color2 = themeColor(ctx, props.color, env, `${p}/color`, "ink");
+  const weight = resolveNumber(props.weight, env, `${p}/weight`, 400);
+  const italic = resolveBool(props.italic, env, `${p}/italic`, math);
+  const font = resolveFont(props.font, env, `${p}/font`, math ? "serif" : "sans");
+  const alignRaw = resolveString(props.align, env, `${p}/align`, "left");
+  if (alignRaw !== "left" && alignRaw !== "center" && alignRaw !== "right") fail$1("COMPOSE_FIELD", `${p}/align`, 'align must be "left", "center" or "right"');
+  const width = props.width !== void 0 ? resolveNumber(props.width, env, `${p}/width`) : void 0;
+  const opacity = resolveNumber(props.opacity, env, `${p}/opacity`, 1);
+  const rot = resolveNumber(props.rotate, env, `${p}/rotate`, 0);
+  const block = measureTextBlock(value, size, width);
+  const anchor = alignRaw === "left" ? "start" : alignRaw === "center" ? "middle" : "end";
+  const x = alignRaw === "left" ? 0 : alignRaw === "center" ? block.width / 2 : block.width;
+  const shape2 = { t: "text", x, y: block.baseline, lines: block.lines, size, color: color2, anchor, weight, italic, font, rot, opacity };
+  const n = normalizeShapes([shape2]);
+  return { seg: "", w: n.w, h: n.h, shapes: n.shapes, children: [] };
+}
+function buildSegment(props, env, p, ctx, arrowDefault) {
+  unknownKeys(props, /* @__PURE__ */ new Set(["at", "from", "to", "stroke", "color", "strokeWidth", "width", "arrow", "dash", "opacity", "rotate"]), p);
+  if (props.from === void 0 || props.to === void 0) fail$1("COMPOSE_FIELD", p, "line/arrow requires from and to: [x, y]");
+  const from = resolvePair(props.from, env, `${p}/from`, [0, 0]);
+  const to = resolvePair(props.to, env, `${p}/to`, [0, 0]);
+  const stroke = themeColor(ctx, props.stroke ?? props.color, env, `${p}/stroke`, "ink");
+  const sw = resolveNumber(props.strokeWidth ?? props.width, env, `${p}/strokeWidth`, arrowDefault ? 2 : 1.5);
+  const arrow = resolveBool(props.arrow, env, `${p}/arrow`, arrowDefault);
+  const dash = resolveBool(props.dash, env, `${p}/dash`, false);
+  const opacity = resolveNumber(props.opacity, env, `${p}/opacity`, 1);
+  const shape2 = { t: "line", x1: from[0], y1: from[1], x2: to[0], y2: to[1], stroke, sw, dash, opacity, arrow };
+  const len = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1;
+  const dx = (to[0] - from[0]) / len, dy = (to[1] - from[1]) / len;
+  const ports = {
+    start: [from[0], from[1], -dx, -dy],
+    end: [to[0], to[1], dx, dy],
+    tail: [from[0], from[1], -dx, -dy],
+    head: [to[0], to[1], dx, dy]
+  };
+  const n = normalizeShapes([shape2], ports);
+  return { seg: "", w: n.w, h: n.h, shapes: n.shapes, children: [], ports: n.ports };
+}
+function buildPath(props, env, p, ctx) {
+  unknownKeys(props, /* @__PURE__ */ new Set(["at", "points", "smooth", "closed", "fill", "stroke", "color", "strokeWidth", "width", "dash", "opacity", "arrow", "corner"]), p);
+  const rawPts = resolveValue(props.points, env, `${p}/points`);
+  if (!Array.isArray(rawPts) || rawPts.length < 2) fail$1("COMPOSE_FIELD", `${p}/points`, "path requires at least two [x, y] points");
+  const pts = rawPts.map((pt, i) => {
+    if (!Array.isArray(pt) || pt.length !== 2 || !pt.every((n2) => typeof n2 === "number" && Number.isFinite(n2))) {
+      fail$1("COMPOSE_FIELD", `${p}/points/${i}`, "Each path point must be [x, y]");
+    }
+    return [pt[0], pt[1]];
+  });
+  const smooth = resolveBool(props.smooth, env, `${p}/smooth`, false);
+  const closed = resolveBool(props.closed, env, `${p}/closed`, false);
+  const fill = themeColor(ctx, props.fill, env, `${p}/fill`, "none");
+  const stroke = themeColor(ctx, props.stroke ?? props.color, env, `${p}/stroke`, "ink");
+  const sw = resolveNumber(props.strokeWidth ?? props.width, env, `${p}/strokeWidth`, 1.5);
+  const dash = resolveBool(props.dash, env, `${p}/dash`, false);
+  const opacity = resolveNumber(props.opacity, env, `${p}/opacity`, 1);
+  const arrow = resolveBool(props.arrow, env, `${p}/arrow`, false);
+  const corner = resolveNumber(props.corner, env, `${p}/corner`, 0);
+  const shape2 = { t: "path", pts, closed, smooth, corner, fill, stroke, sw, dash, opacity, arrow };
+  const a = pts[0], b = pts[1], y = pts[pts.length - 1], z = pts[pts.length - 2];
+  const dl = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  const el = Math.hypot(y[0] - z[0], y[1] - z[1]) || 1;
+  const ports = {
+    start: [a[0], a[1], -(b[0] - a[0]) / dl, -(b[1] - a[1]) / dl],
+    end: [y[0], y[1], (y[0] - z[0]) / el, (y[1] - z[1]) / el]
+  };
+  const n = normalizeShapes([shape2], ports);
+  return { seg: "", w: n.w, h: n.h, shapes: n.shapes, children: [], ports: n.ports };
+}
+function bakeShapes(built, dx, dy, out) {
+  for (const s of built.shapes) out.push(translateShape(s, dx, dy));
+  for (const c of built.children) bakeShapes(c.built, dx + c.x, dy + c.y, out);
+}
+function buildTransform(props, env, p, ownPath, ctx) {
+  unknownKeys(props, /* @__PURE__ */ new Set(["at", "translate", "scale", "rotate", "origin", "child"]), p);
+  if (props.child === void 0) fail$1("COMPOSE_FIELD", `${p}/child`, "transform requires a child node");
+  const child = buildNode(props.child, env, ownPath, "child", p, ctx);
+  if (!child) return { seg: "", w: 0, h: 0, shapes: [], children: [] };
+  const translate = resolvePair(props.translate, env, `${p}/translate`, [0, 0]);
+  const scaleRaw = props.scale === void 0 ? [1, 1] : resolvePair(props.scale, env, `${p}/scale`, [1, 1]);
+  const origin = resolvePair(props.origin, env, `${p}/origin`, [0, 0]);
+  const rotate = resolveNumber(props.rotate, env, `${p}/rotate`, 0);
+  const sx = scaleRaw[0], sy = scaleRaw[1];
+  const uniform = Math.abs(sx) === Math.abs(sy) ? Math.abs(sx) : 1;
+  let shapes = [];
+  bakeShapes(child, 0, 0, shapes);
+  shapes = shapes.map((s) => scaleShape(s, sx, sy, origin[0], origin[1], uniform));
+  if (rotate) shapes = shapes.map((s) => rotateShape(s, rotate, origin[0], origin[1]));
+  shapes = shapes.map((s) => translateShape(s, translate[0], translate[1]));
+  let ports;
+  if (child.ports) {
+    ports = {};
+    const rad = rotate * Math.PI / 180;
+    for (const [k, pt] of Object.entries(child.ports)) {
+      let px = origin[0] + (pt[0] - origin[0]) * sx;
+      let py = origin[1] + (pt[1] - origin[1]) * sy;
+      const [nx, ny] = [pt[2] ?? 0, pt[3] ?? 0];
+      let rnx = nx * sx, rny = ny * sy;
+      if (rotate) {
+        const rx = px - origin[0], ry = py - origin[1];
+        px = origin[0] + rx * Math.cos(rad) - ry * Math.sin(rad);
+        py = origin[1] + rx * Math.sin(rad) + ry * Math.cos(rad);
+        const tnx = rnx * Math.cos(rad) - rny * Math.sin(rad);
+        const tny = rnx * Math.sin(rad) + rny * Math.cos(rad);
+        rnx = tnx;
+        rny = tny;
+      }
+      ports[k] = [px + translate[0], py + translate[1], rnx, rny];
+    }
+  }
+  const n = normalizeAnchored(shapes, ports);
+  return { seg: "", w: n.w, h: n.h, shapes: n.shapes, children: [], ports: n.ports };
+}
+function buildUse(props, env, p, ownPath, ctx, seg) {
+  if (props.use === void 0) fail$1("COMPOSE_FIELD", `${p}/use`, "use requires a component name");
+  const name2 = resolveString(props.use, env, `${p}/use`);
+  const def2 = ctx.defs[name2];
+  if (!def2) fail$1("COMPOSE_UNKNOWN_COMPONENT", `${p}/use`, `Unknown component "${name2}"`, `Defined components: ${Object.keys(ctx.defs).sort().join(", ")}`);
+  if (ctx.stack.length >= ctx.limits.maxDepth) {
+    fail$1("COMPOSE_RECURSION", p, `Component expansion exceeded depth ${ctx.limits.maxDepth} (${[...ctx.stack, name2].join(" → ")})`);
+  }
+  if (ctx.stack.filter((s) => s === name2).length >= 8) {
+    fail$1("COMPOSE_RECURSION", p, `Component "${name2}" appears recursively (${[...ctx.stack, name2].join(" → ")})`, "Recursive components must terminate; check the base case of the recursion.");
+  }
+  const args = {};
+  if (props.args !== void 0) {
+    const resolved = resolveValue(props.args, env, `${p}/args`);
+    if (!isRecord$1(resolved)) fail$1("COMPOSE_ARGS", `${p}/args`, "args must resolve to an object of parameter values");
+    Object.assign(args, resolved);
+  }
+  const paramNames = new Set(def2.params.map((q) => q.name));
+  for (const key of Object.keys(args)) {
+    if (!paramNames.has(key)) fail$1("COMPOSE_UNKNOWN_ARG", `${p}/args/${key}`, `Component "${name2}" has no parameter "${key}"`, `Parameters: ${def2.params.map((q) => q.name).join(", ")}`);
+  }
+  const vars = {};
+  for (const [k, v] of Object.entries(args)) if (v !== void 0) vars[k] = v;
+  for (const param of def2.params) {
+    if (Object.prototype.hasOwnProperty.call(vars, param.name)) continue;
+    if (Object.prototype.hasOwnProperty.call(def2.defaults, param.name)) {
+      vars[param.name] = resolveValue(def2.defaults[param.name], childEnv(env, vars), `${p}/args/${param.name}`);
+    } else if (param.default !== void 0) {
+      vars[param.name] = resolveValue(param.default, childEnv(env, vars), `${p}/args/${param.name}`);
+    } else {
+      fail$1("COMPOSE_MISSING_ARG", `${p}/args/${param.name}`, `Component "${name2}" requires parameter "${param.name}"`);
+    }
+  }
+  for (const [k, expr] of Object.entries(def2.lets)) {
+    vars[k] = resolveValue(expr, childEnv(env, vars), `${p}/let/${k}`);
+  }
+  ctx.stack.push(name2);
+  let inner;
+  try {
+    inner = buildNode(def2.body, childEnv(env, vars), ownPath, "body", p, ctx);
+  } finally {
+    ctx.stack.pop();
+  }
+  if (!inner) fail$1("COMPOSE_COMPONENT_EMPTY", p, `Component "${name2}" body evaluated to nothing`);
+  inner.seg = seg;
+  return inner;
+}
+const CONTAINER_DEFAULTS = {
+  row: { direction: "row", gap: 16, align: "center", padding: 0, frame: false },
+  column: { direction: "column", gap: 16, align: "center", padding: 0, frame: false },
+  grid: { direction: "grid", gap: 12, align: "center", padding: 0, frame: false },
+  stack: { direction: "stack", gap: 0, align: "start", padding: 0, frame: false },
+  overlay: { direction: "overlay", gap: 0, align: "start", padding: 0, frame: false },
+  box: { direction: "box", gap: 0, align: "start", padding: 0, frame: false },
+  group: { direction: "column", gap: 14, align: "center", padding: 16, frame: true },
+  merge: { direction: "row", gap: 0, align: "center", padding: 0, frame: true },
+  arrange: { direction: "row", gap: 16, align: "center", padding: 0, frame: false }
+};
+const DIRECTIONS$1 = /* @__PURE__ */ new Set(["row", "column", "grid", "stack", "overlay", "box"]);
+function oppositePort(port) {
+  switch (port) {
+    case "right":
+      return "left";
+    case "left":
+      return "right";
+    case "top":
+      return "bottom";
+    case "bottom":
+      return "top";
+    default:
+      return "center";
+  }
+}
+function buildContainer(op, props, env, diagPath, ownPath, ctx, seg, p) {
+  const defaults2 = CONTAINER_DEFAULTS[op];
+  if (!defaults2) return fail$1("COMPOSE_UNKNOWN_OP", p, `Unknown container "${op}"`);
+  unknownKeys(props, CONTAINER_KEYS, p);
+  let dir = defaults2.direction;
+  if (props.direction !== void 0) {
+    if (op !== "arrange" && op !== "group" && op !== "merge" && op !== "row" && op !== "column" && op !== "grid" && op !== "stack") {
+      fail$1("COMPOSE_FIELD", `${p}/direction`, `"${op}" does not accept direction`);
+    }
+    dir = resolveString(props.direction, env, `${p}/direction`, defaults2.direction);
+  }
+  if (!DIRECTIONS$1.has(dir)) fail$1("COMPOSE_FIELD", `${p}/direction`, "direction must be row, column, grid, stack, overlay or box");
+  const gap = resolveGap(props.gap, env, `${p}/gap`, defaults2.gap);
+  const align = resolveAlign(props.align, env, `${p}/align`, defaults2.align);
+  const justify = resolveJustify(props.justify, env, `${p}/justify`);
+  const [pl, pt, pr, pb] = resolvePadding(props.padding, env, `${p}/padding`, defaults2.padding);
+  const size = props.size !== void 0 ? resolveSize(props.size, env, `${p}/size`) : void 0;
+  const offset = resolvePair(props.offset, env, `${p}/offset`, [12, -10]);
+  const frame = resolveFrame(op, props, env, p, ctx);
+  const title2 = props.title !== void 0 ? resolveString(props.title, env, `${p}/title`) : void 0;
+  const titleSize = resolveNumber(props.titleSize, env, `${p}/titleSize`, 15);
+  const titleColor = themeColor(ctx, props.titleColor, env, `${p}/titleColor`, "ink");
+  const titleWeight = resolveNumber(props.titleWeight, env, `${p}/titleWeight`, 600);
+  const titleAlign = resolveString(props.titleAlign, env, `${p}/titleAlign`, op === "group" ? "center" : "left");
+  if (titleAlign !== "left" && titleAlign !== "center" && titleAlign !== "right") fail$1("COMPOSE_FIELD", `${p}/titleAlign`, 'titleAlign must be "left", "center" or "right"');
+  const titleGap = resolveNumber(props.titleGap, env, `${p}/titleGap`, 10);
+  const label = props.label !== void 0 ? resolveString(props.label, env, `${p}/label`) : void 0;
+  const labelSide = resolveString(props.labelSide, env, `${p}/labelSide`, "inside");
+  if (!["inside", "top", "bottom", "left", "right"].includes(labelSide)) fail$1("COMPOSE_FIELD", `${p}/labelSide`, 'labelSide must be "inside", "top", "bottom", "left" or "right"');
+  const labelSize = resolveNumber(props.labelSize, env, `${p}/labelSize`, 13);
+  const labelColor = themeColor(ctx, props.labelColor, env, `${p}/labelColor`, "ink");
+  const labelGap = resolveNumber(props.labelGap, env, `${p}/labelGap`, 6);
+  const labelWeight = resolveNumber(props.labelWeight, env, `${p}/labelWeight`, 500);
+  const entries2 = expandItems(props.children ?? props.child, env, diagPath, ctx, ownPath);
+  const cells = [];
+  let contentW = 0;
+  let contentH = 0;
+  if (dir === "overlay" || dir === "box") {
+    if (dir === "box" && !size) fail$1("COMPOSE_FIELD", `${p}/size`, "box requires size: [w, h]");
+    const local = /* @__PURE__ */ new Map();
+    const register = (built, x, y, path2) => {
+      if (!built.id) return;
+      if (local.has(built.id)) fail$1("COMPOSE_DUPLICATE_ID", `${path2}/id`, `Duplicate id "${built.id}" in the same container`);
+      local.set(built.id, { path: path2, id: built.id, x, y, w: built.w, h: built.h, ...built.ports ? { ports: built.ports } : {} });
+    };
+    for (const entry of entries2) {
+      if (entry.kind === "node") {
+        const b = entry.built;
+        let x2 = 0, y2 = 0;
+        if (dir === "box") {
+          if (entry.at === "center" || entry.at === void 0) {
+            x2 = size[0] / 2 - b.w / 2;
+            y2 = size[1] / 2 - b.h / 2;
+          } else {
+            x2 = entry.at[0];
+            y2 = entry.at[1];
+          }
+        } else if (Array.isArray(entry.at)) {
+          x2 = entry.at[0];
+          y2 = entry.at[1];
+        } else if (entry.at === "center" || size && align === "center") {
+          x2 = (size ? size[0] : 0) / 2 - b.w / 2;
+          y2 = (size ? size[1] : 0) / 2 - b.h / 2;
+        } else if (size && align === "end") {
+          x2 = size[0] - b.w;
+          y2 = size[1] - b.h;
+        }
+        cells.push({ seg: entry.seg, built: b, x: x2, y: y2 });
+        register(b, x2, y2, joinPath(ownPath, entry.seg));
+        continue;
+      }
+      const spec = entry.spec;
+      const sp = entry.path;
+      const placeEnv = entry.env;
+      if (!isRecord$1(spec)) fail$1("COMPOSE_FIELD", sp, "place must be an object");
+      unknownKeys(spec, /* @__PURE__ */ new Set(["ref", "to", "gap", "offset", "child"]), sp);
+      const refStr = resolveString(spec.ref, placeEnv, `${sp}/ref`);
+      const parsed = parseRef(refStr, sp);
+      const target = local.get(parsed.id);
+      if (!target) {
+        fail$1("COMPOSE_ANCHOR_UNRESOLVED", `${sp}/ref`, `Anchor "${refStr}" does not match an earlier sibling in this ${dir}`, "place may reference ids of siblings placed before it in the same overlay or box.");
+      }
+      const rp = portPoint(target, parsed.port, parsed.frac, sp);
+      const gapP = resolveNumber(spec.gap, placeEnv, `${sp}/gap`, 0);
+      const off = resolvePair(spec.offset, placeEnv, `${sp}/offset`, [0, 0]);
+      if (spec.child === void 0) fail$1("COMPOSE_FIELD", `${sp}/child`, "place requires a child node");
+      const child = buildNode(spec.child, placeEnv, ownPath, entry.autoSeg, sp, ctx);
+      if (!child) continue;
+      const to = spec.to !== void 0 ? resolveString(spec.to, placeEnv, `${sp}/to`) : oppositePort(parsed.port);
+      const cp = portPoint({ x: 0, y: 0, w: child.w, h: child.h, ...child.ports ? { ports: child.ports } : {} }, to, void 0, `${sp}/to`);
+      const x = rp.x + rp.nx * gapP + off[0] - cp.x;
+      const y = rp.y + rp.ny * gapP + off[1] - cp.y;
+      cells.push({ seg: child.seg, built: child, x, y });
+      register(child, x, y, joinPath(ownPath, child.seg));
+    }
+    if (dir === "box") {
+      contentW = size[0];
+      contentH = size[1];
+    } else if (size) {
+      contentW = size[0];
+      contentH = size[1];
+    } else if (cells.length) {
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const c of cells) {
+        minX = Math.min(minX, c.x);
+        minY = Math.min(minY, c.y);
+        maxX = Math.max(maxX, c.x + c.built.w);
+        maxY = Math.max(maxY, c.y + c.built.h);
+      }
+      contentW = maxX - minX;
+      contentH = maxY - minY;
+      if (align === "center" || align === "end") {
+        for (const c of cells) {
+          c.x = minX + (align === "center" ? (contentW - c.built.w) / 2 : contentW - c.built.w);
+          c.y = minY + (align === "center" ? (contentH - c.built.h) / 2 : contentH - c.built.h);
+        }
+      } else {
+        for (const c of cells) {
+          c.x -= minX;
+          c.y -= minY;
+        }
+      }
+    }
+  } else {
+    if (entries2.some((e) => e.kind === "place")) {
+      const bad = entries2.find((e) => e.kind === "place");
+      fail$1("COMPOSE_PLACE_CONTEXT", bad.kind === "place" ? bad.path : p, '"place" is only valid inside overlay or box children', `"${op}" lays out children automatically.`);
+    }
+    const nodes2 = entries2;
+    const n = nodes2.length;
+    const placeAt = (i, x, y) => {
+      cells.push({ seg: nodes2[i].seg, built: nodes2[i].built, x, y });
+    };
+    if (dir === "row" || dir === "column" || dir === "merge") {
+      const horizontal = dir === "row";
+      const g = horizontal ? gap[0] : gap[1];
+      const main = nodes2.map((nd) => horizontal ? nd.built.w : nd.built.h);
+      const cross = nodes2.map((nd) => horizontal ? nd.built.h : nd.built.w);
+      const totalMain = main.reduce((a, b) => a + b, 0) + g * Math.max(0, n - 1);
+      const maxCross = n ? Math.max(...cross) : 0;
+      const W = size ? size[0] : horizontal ? totalMain : maxCross;
+      const H = size ? size[1] : horizontal ? maxCross : totalMain;
+      const mainSpace = horizontal ? W : H;
+      const crossSpace = horizontal ? H : W;
+      let cursor = justify === "center" ? (mainSpace - totalMain) / 2 : justify === "end" ? mainSpace - totalMain : 0;
+      const spacing = justify === "between" && n > 1 ? (mainSpace - main.reduce((a, b) => a + b, 0)) / (n - 1) : g;
+      for (let i = 0; i < n; i++) {
+        const crossPos = align === "center" ? (crossSpace - cross[i]) / 2 : align === "end" ? crossSpace - cross[i] : 0;
+        if (horizontal) placeAt(i, cursor, crossPos);
+        else placeAt(i, crossPos, cursor);
+        cursor += main[i] + spacing;
+      }
+      contentW = W;
+      contentH = H;
+    } else if (dir === "grid") {
+      if (n === 0) {
+        contentW = 0;
+        contentH = 0;
+      } else {
+        let cols;
+        if (props.cols !== void 0) cols = Math.floor(resolveNumber(props.cols, env, `${p}/cols`));
+        else if (props.rows !== void 0) cols = Math.ceil(n / Math.max(1, Math.floor(resolveNumber(props.rows, env, `${p}/rows`))));
+        else cols = n;
+        if (!(cols >= 1)) fail$1("COMPOSE_FIELD", `${p}/cols`, "grid cols must be >= 1");
+        const rows = Math.ceil(n / cols);
+        const colW = new Array(cols).fill(0);
+        const rowH = new Array(rows).fill(0);
+        for (let i = 0; i < n; i++) {
+          const c = i % cols, r = Math.floor(i / cols);
+          colW[c] = Math.max(colW[c], nodes2[i].built.w);
+          rowH[r] = Math.max(rowH[r], nodes2[i].built.h);
+        }
+        const totalW2 = colW.reduce((a, b) => a + b, 0) + gap[0] * (cols - 1);
+        const totalH2 = rowH.reduce((a, b) => a + b, 0) + gap[1] * (rows - 1);
+        const W = size ? size[0] : totalW2;
+        const H = size ? size[1] : totalH2;
+        const startX = justify === "center" ? (W - totalW2) / 2 : justify === "end" ? W - totalW2 : 0;
+        const startY = align === "center" ? (H - totalH2) / 2 : align === "end" ? H - totalH2 : 0;
+        const colGap = justify === "between" && cols > 1 ? (W - colW.reduce((a, b) => a + b, 0)) / (cols - 1) : gap[0];
+        for (let i = 0; i < n; i++) {
+          const c = i % cols, r = Math.floor(i / cols);
+          let cx = startX;
+          for (let k = 0; k < c; k++) cx += colW[k] + colGap;
+          let cy = startY;
+          for (let k = 0; k < r; k++) cy += rowH[k] + gap[1];
+          const cellAlign = align === "start" ? 0 : align === "end" ? 1 : 0.5;
+          placeAt(i, cx + (colW[c] - nodes2[i].built.w) * cellAlign, cy + (rowH[r] - nodes2[i].built.h) * cellAlign);
+        }
+        contentW = W;
+        contentH = H;
+      }
+    } else if (dir === "stack") {
+      for (let i = 0; i < n; i++) placeAt(i, i * offset[0], i * offset[1]);
+      if (n) {
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const c of cells) {
+          minX = Math.min(minX, c.x);
+          minY = Math.min(minY, c.y);
+          maxX = Math.max(maxX, c.x + c.built.w);
+          maxY = Math.max(maxY, c.y + c.built.h);
+        }
+        for (const c of cells) {
+          c.x -= minX;
+          c.y -= minY;
+        }
+        contentW = maxX - minX;
+        contentH = maxY - minY;
+      }
+    }
+  }
+  for (const c of cells) {
+    c.x += pl;
+    c.y += pt;
+  }
+  let totalW = contentW + pl + pr;
+  let totalH = contentH + pt + pb;
+  const ownShapes = [];
+  if (title2) {
+    const blockH = titleSize * TEXT_LINE_HEIGHT;
+    for (const c of cells) c.y += blockH + titleGap;
+    totalH += blockH + titleGap;
+    const tx = titleAlign === "left" ? pl : titleAlign === "center" ? totalW / 2 : totalW - pr;
+    ownShapes.push({
+      t: "text",
+      x: tx,
+      y: pt + titleSize * 0.95,
+      lines: [title2],
+      size: titleSize,
+      color: titleColor,
+      anchor: titleAlign === "left" ? "start" : titleAlign === "center" ? "middle" : "end",
+      weight: titleWeight,
+      italic: false,
+      font: "sans",
+      rot: 0,
+      opacity: 1
+    });
+  }
+  const frameBox = { x: 0, y: 0, w: totalW, h: totalH };
+  if (label) {
+    const blockH = labelSize * TEXT_LINE_HEIGHT;
+    const blockW = measureLineWidth(label, labelSize);
+    if (labelSide === "top") {
+      for (const c of cells) c.y += blockH + labelGap;
+      totalH += blockH + labelGap;
+      frameBox.y += blockH + labelGap;
+      ownShapes.push({ t: "text", x: totalW / 2, y: labelSize * 0.95, lines: [label], size: labelSize, color: labelColor, anchor: "middle", weight: labelWeight, italic: false, font: "sans", rot: 0, opacity: 1 });
+    } else if (labelSide === "bottom") {
+      const y = totalH + labelGap + labelSize * 0.95;
+      totalH += blockH + labelGap;
+      ownShapes.push({ t: "text", x: totalW / 2, y, lines: [label], size: labelSize, color: labelColor, anchor: "middle", weight: labelWeight, italic: false, font: "sans", rot: 0, opacity: 1 });
+    } else if (labelSide === "left") {
+      for (const c of cells) c.x += blockW + labelGap;
+      totalW += blockW + labelGap;
+      frameBox.x += blockW + labelGap;
+      ownShapes.push({ t: "text", x: 0, y: totalH / 2 + labelSize * 0.35, lines: [label], size: labelSize, color: labelColor, anchor: "start", weight: labelWeight, italic: false, font: "sans", rot: 0, opacity: 1 });
+    } else if (labelSide === "right") {
+      const x = totalW + labelGap;
+      totalW += blockW + labelGap;
+      ownShapes.push({ t: "text", x, y: totalH / 2 + labelSize * 0.35, lines: [label], size: labelSize, color: labelColor, anchor: "start", weight: labelWeight, italic: false, font: "sans", rot: 0, opacity: 1 });
+    } else {
+      ownShapes.push({ t: "text", x: totalW / 2, y: totalH / 2 + labelSize * 0.35, lines: [label], size: labelSize, color: labelColor, anchor: "middle", weight: labelWeight, italic: false, font: "sans", rot: 0, opacity: 1 });
+    }
+  }
+  const shapes = [];
+  if (frame) {
+    const fw = frameBox.w, fh = frameBox.h;
+    shapes.push({
+      t: "rect",
+      x: frameBox.x,
+      y: frameBox.y,
+      w: fw,
+      h: fh,
+      r: Math.max(0, Math.min(frame.radius, fw / 2, fh / 2)),
+      rot: 0,
+      fill: frame.fill,
+      stroke: frame.stroke,
+      sw: frame.strokeWidth,
+      dash: frame.dash,
+      opacity: frame.opacity
+    });
+  }
+  shapes.push(...ownShapes);
+  return {
+    seg,
+    w: totalW,
+    h: totalH,
+    shapes,
+    children: cells.map((c) => ({ seg: c.seg, x: c.x, y: c.y, built: c.built }))
+  };
+}
+function flatten(built, ox, oy, path2, shapes, index) {
+  const target = { path: path2, x: ox, y: oy, w: built.w, h: built.h, ...built.id ? { id: built.id } : {}, ...built.ports ? { ports: built.ports } : {} };
+  index.byPath.set(path2, target);
+  if (built.id) {
+    const list2 = index.byName.get(built.id) ?? [];
+    list2.push(target);
+    index.byName.set(built.id, list2);
+  }
+  for (const s of built.shapes) shapes.push(translateShape(s, ox, oy));
+  for (const c of built.children) flatten(c.built, ox + c.x, oy + c.y, `${path2}/${c.seg}`, shapes, index);
+}
+function resolveAnchor(ref2, scope2, path2, index) {
+  const parsed = parseRef(ref2, path2);
+  const idPart = parsed.id;
+  if (!idPart) fail$1("COMPOSE_ANCHOR", path2, `Empty anchor reference "${ref2}"`);
+  let scopeCur = scope2;
+  for (; ; ) {
+    const hit = index.byPath.get(scopeCur ? `${scopeCur}/${idPart}` : idPart);
+    if (hit) return hit;
+    if (!scopeCur) break;
+    const cut = scopeCur.lastIndexOf("/");
+    scopeCur = cut < 0 ? "" : scopeCur.slice(0, cut);
+  }
+  if (idPart.includes("/")) {
+    const matches = [...index.byPath.values()].filter((t) => t.path === idPart || t.path.endsWith("/" + idPart));
+    if (matches.length === 1) return matches[0];
+    if (matches.length > 1) return matches.sort((a, b) => a.path.length - b.path.length)[0];
+  }
+  const named = index.byName.get(idPart);
+  if (named && named.length === 1) return named[0];
+  if (named && named.length > 1) {
+    const depth = (s) => s.split("/").length;
+    const inScope = named.filter((t) => t.path.startsWith(scope2 + "/") || scope2.startsWith(t.path + "/"));
+    const pool = inScope.length ? inScope : named;
+    const best = pool.slice().sort((a, b) => depth(b.path) - depth(a.path));
+    if (best.length === 1 || best[0].path.length !== best[1].path.length || best[0].path !== best[1].path) {
+      if (pool.length === 1 || depth(best[0].path) > depth(best[1].path)) return best[0];
+    }
+    return fail$1("COMPOSE_ANCHOR_AMBIGUOUS", path2, `Anchor id "${idPart}" is defined more than once (${pool.map((t) => t.path).join(", ")})`, 'Reference a unique id or a full path such as "row0/J1.bottom".');
+  }
+  const available = [...index.byPath.values()].filter((t) => t.id).map((t) => t.id);
+  const hint = available.length ? `Known ids: ${[...new Set(available)].slice(0, 24).join(", ")}` : "No node in this composition declares an id.";
+  return fail$1("COMPOSE_ANCHOR_UNRESOLVED", path2, `Anchor "${ref2}" does not resolve to a node`, hint);
+}
+const ROOT_KEYS$1 = /* @__PURE__ */ new Set(["define", "root", "body", "connects", "vars", "theme", "heading", "margin", "background", "caption", "note", "label", "description"]);
+function compileComposition(raw, options = {}) {
+  const started = Date.now();
+  if (!isRecord$1(raw)) fail$1("COMPOSE_ROOT", "composition", "composition must be an object");
+  unknownKeys(raw, ROOT_KEYS$1, "composition");
+  const root = raw.root ?? raw.body;
+  if (root === void 0) fail$1("COMPOSE_ROOT", "composition/root", "composition requires a root node");
+  const themeRaw = raw.theme ?? "paper";
+  if (!isComposeTheme(themeRaw)) fail$1("COMPOSE_FIELD", "composition/theme", `Unknown theme "${String(themeRaw)}"`, "Themes: paper, mist, dark");
+  const theme = themeRaw;
+  const limits = { ...DEFAULT_LIMITS, ...options.limits ?? {} };
+  const defs = {};
+  for (const [name2, def2] of Object.entries(STDLIB)) defs[name2] = parseDef(name2, def2, `composition/stdlib/${name2}`, true);
+  if (raw.define !== void 0) {
+    if (!isRecord$1(raw.define)) fail$1("COMPOSE_DEF", "composition/define", "define must be an object mapping component names to definitions");
+    const names2 = Object.keys(raw.define);
+    if (names2.length > limits.maxDefs) fail$1("COMPOSE_LIMIT", "composition/define", `define declares ${names2.length} components (limit ${limits.maxDefs})`);
+    for (const name2 of names2) defs[name2] = parseDef(name2, raw.define[name2], `composition/define/${name2}`);
+  }
+  const vars = {};
+  if (raw.vars !== void 0) {
+    if (!isRecord$1(raw.vars)) fail$1("COMPOSE_FIELD", "composition/vars", "vars must be an object of name: value");
+    for (const [k, v] of Object.entries(raw.vars)) {
+      if (!VAR_RE.test(k)) fail$1("COMPOSE_FIELD", `composition/vars/${k}`, `Invalid variable name "${k}"`);
+      vars[k] = resolveValue(v, childEnv({ vars }, vars), `composition/vars/${k}`);
+    }
+  }
+  const rootEnv = { vars };
+  const ctx = { theme, defs, limits, connectors: [], instances: 0, stack: [] };
+  const built = buildNode(root, rootEnv, "", "root", "composition", ctx);
+  if (!built) fail$1("COMPOSE_ROOT", "composition/root", "root evaluated to nothing");
+  const index = { byPath: /* @__PURE__ */ new Map(), byName: /* @__PURE__ */ new Map() };
+  const nodeShapes = [];
+  flatten(built, 0, 0, built.seg, nodeShapes, index);
+  const back = [];
+  const front = [];
+  for (const spec of ctx.connectors) {
+    const fromT = resolveAnchor(spec.from, spec.scope, `${spec.path}/from`, index);
+    const toT = resolveAnchor(spec.to, spec.scope, `${spec.path}/to`, index);
+    const routed = routeConnector(spec, fromT, toT);
+    (spec.front ? front : back).push(...routed);
+  }
+  const margin = resolveNumber(raw.margin, rootEnv, "composition/margin", 28);
+  if (!(margin >= 0)) fail$1("COMPOSE_FIELD", "composition/margin", "margin must be >= 0");
+  const heading = raw.heading !== void 0 ? resolveString(raw.heading, rootEnv, "composition/heading") : void 0;
+  const headingSize = 22;
+  const headingBlock = heading ? measureTextBlock(heading, headingSize) : null;
+  const headingH = headingBlock ? headingBlock.height + 14 : 0;
+  const width = Math.max(built.w + margin * 2, ((headingBlock == null ? void 0 : headingBlock.width) ?? 0) + margin * 2);
+  const height = margin + headingH + built.h + margin;
+  if (width > 4e3 || height > 4e3) fail$1("COMPOSE_LIMIT", "composition/root", `Composition is ${Math.round(width)}x${Math.round(height)}; the scene limit is 4000x4000`, "Reduce sizes or split the figure.");
+  const all = [];
+  const background = raw.background !== false;
+  if (background) {
+    all.push({ t: "rect", x: 0, y: 0, w: width, h: height, r: 28, rot: 0, fill: paletteColor(theme, "paper", rootEnv, "composition", "#F7F4EC"), stroke: "none", sw: 0, dash: false, opacity: 1 });
+  }
+  if (heading && headingBlock) {
+    all.push({
+      t: "text",
+      x: margin,
+      y: margin + headingBlock.baseline,
+      lines: headingBlock.lines,
+      size: headingSize,
+      color: paletteColor(theme, "ink", rootEnv, "composition", "ink"),
+      anchor: "start",
+      weight: 600,
+      italic: false,
+      font: "sans",
+      rot: 0,
+      opacity: 1
+    });
+  }
+  const offsetX = margin, offsetY = margin + headingH;
+  for (const s of back) all.push(translateShape(s, offsetX, offsetY));
+  for (const s of nodeShapes) all.push(translateShape(s, offsetX, offsetY));
+  for (const s of front) all.push(translateShape(s, offsetX, offsetY));
+  if (all.length > limits.maxElements) {
+    fail$1("COMPOSE_LIMIT", "composition/root", `Composition emits ${all.length} scene elements (limit ${limits.maxElements})`, "Reduce matrix sizes, cell counts or connectors.");
+  }
+  for (const s of all) {
+    if (s.t === "text") {
+      if (Math.abs(s.x) > 1e4 || Math.abs(s.y) > 1e4) fail$1("COMPOSE_BOUNDS", "composition/root", "Composition extends beyond the ±10000 scene coordinate range", "Reduce offsets, sizes or gap values.");
+      continue;
+    }
+    const b = boundsOf([s]);
+    if (!b || b.some((v) => Math.abs(v) > 1e4)) fail$1("COMPOSE_BOUNDS", "composition/root", "Composition extends beyond the ±10000 scene coordinate range", "Reduce offsets, sizes or gap values.");
+  }
+  const scene2 = emitScene(width, height, all);
+  return {
+    scene: scene2,
+    stats: { instances: ctx.instances, shapes: all.length, elements: scene2.elements.length, connectors: ctx.connectors.length, compileMs: Date.now() - started },
+    ...raw.caption !== void 0 ? { caption: resolveString(raw.caption, rootEnv, "composition/caption") } : {},
+    ...raw.note !== void 0 ? { note: resolveString(raw.note, rootEnv, "composition/note") } : {},
+    ...raw.label !== void 0 ? { label: resolveString(raw.label, rootEnv, "composition/label") } : {}
+  };
+}
 const CONTENT_FIELDS = /* @__PURE__ */ new Set(["layout", "groups", "nodes", "edges", "controls", "compute", "views"]);
 const record = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 function invalid(path2, message) {
   throw new IntentError(message, [{ code: "INTENT_AMBIGUOUS_CONTENT", severity: "error", path: path2, message }]);
 }
+function expandComposition(raw, title2) {
+  try {
+    const compiled = compileComposition(raw);
+    const views2 = [];
+    if (compiled.caption) views2.push({ id: "caption", type: "text_block", text: compiled.caption });
+    views2.push({ id: "diagram", type: "vector_diagram", label: compiled.label ?? title2, scene: compiled.scene });
+    if (compiled.note) views2.push({ id: "note", type: "text_block", text: compiled.note });
+    return { views: views2, layout: { direction: "dashboard", columns: 1 } };
+  } catch (error) {
+    if (error instanceof ComposeError) {
+      throw new IntentError(error.message, [{
+        code: error.code,
+        severity: "error",
+        path: error.path,
+        message: error.message,
+        ...error.hint ? { hint: error.hint } : {}
+      }], error.code);
+    }
+    throw error;
+  }
+}
 function normalizeIntent(value) {
   if (!record(value)) return value;
   const result = { ...value };
+  if (result.composition !== void 0) {
+    if (result.content !== void 0 || result.drawing !== void 0 || [...CONTENT_FIELDS].some((key) => key !== "layout" && result[key] !== void 0)) {
+      invalid("/composition", "Use composition alone or supply explicit nodes and views");
+    }
+    const expanded = expandComposition(result.composition, typeof result.title === "string" ? result.title : "Composition");
+    if (record(result.layout) && result.layout.nodeGap !== void 0) {
+      expanded.layout = { ...expanded.layout, nodeGap: result.layout.nodeGap };
+    }
+    delete result.composition;
+    return { theme: "paper", ...result, ...expanded };
+  }
   if (result.drawing !== void 0) {
     if (result.content !== void 0 || [...CONTENT_FIELDS].some((key) => key !== "layout" && result[key] !== void 0)) {
       invalid("/drawing", "Use drawing alone or supply explicit nodes and views");
@@ -20603,8 +23129,28 @@ const views = list(object({
   text: str$1
 }, ["id", "type"]), 200);
 const contentFields = { layout, groups, nodes, edges, controls, compute, views };
+const composition = {
+  type: "object",
+  description: "Compositional graphics document. root is a Core node tree (primitives rect/ellipse/text/math/line/arrow/path/space; layout row/column/grid/stack/overlay/box/group/merge/arrange; map/repeat/use/transform/place/connect). Standard library components matrix, tensor, vector_space, layer_stack, operator_flow and matrix_relation are available through use.",
+  properties: {
+    root: { type: "object", description: "Root node. Example: { row: { gap: 24, children: [...] } }." },
+    define: { type: "object", additionalProperties: true, description: "Component definitions: name -> {params, defaults, let, body}." },
+    connects: { type: "array", items: { type: "object" }, description: 'Top-level connectors: {from: "A.right", to: "B.left", route: "orthogonal"|"straight"|"curve", label?}.' },
+    vars: { type: "object", additionalProperties: true, description: "Named values available to root and connectors as $name." },
+    theme: { type: "string", enum: ["paper", "mist", "dark"] },
+    heading: { type: "string", description: "Figure heading rendered inside the scene." },
+    margin: { type: "number" },
+    background: { type: "boolean" },
+    caption: { type: "string", description: "Markdown text block placed before the figure." },
+    note: { type: "string", description: "Markdown text block placed after the figure." },
+    label: { type: "string" },
+    description: { type: "string" }
+  },
+  required: ["root"]
+};
 const INTENT_DOCUMENT_V1_SCHEMA = object({
   drawing: DRAWING_SCHEMA,
+  composition,
   version: { type: "integer", enum: [1] },
   title: { type: "string", minLength: 1, maxLength: 512 },
   description: str$1,
@@ -20614,7 +23160,7 @@ const INTENT_DOCUMENT_V1_SCHEMA = object({
 }, ["version", "title"]);
 const THEMES = /* @__PURE__ */ new Set(["mist", "paper", "midnight", "blueprint"]);
 const DIRECTIONS = /* @__PURE__ */ new Set(["LR", "TB", "dashboard"]);
-const ROOT_KEYS = /* @__PURE__ */ new Set(["version", "title", "description", "theme", "layout", "groups", "nodes", "edges", "controls", "compute", "views"]);
+const ROOT_KEYS = /* @__PURE__ */ new Set(["version", "title", "description", "theme", "layout", "groups", "nodes", "edges", "controls", "compute", "views", "composition"]);
 const GROUP_KEYS = /* @__PURE__ */ new Set(["id", "label", "description", "parent"]);
 const NODE_KEYS = /* @__PURE__ */ new Set(["id", "label", "description", "group", "kind", "width", "height", "locked", "x", "y"]);
 const EDGE_KEYS = /* @__PURE__ */ new Set(["id", "from", "to", "label", "kind"]);
@@ -23683,7 +26229,7 @@ function registerCanvasRoute(connection, engine, bridgeUrl, bridgeToken, session
     }
   } });
 }
-const version = "1.0.8";
+const version = "1.0.9";
 const release = {
   version
 };

@@ -1,0 +1,55 @@
+version: 1
+title: 共享一阶响应基
+description: J1–J4 四个 5×6 功能 Jacobian 通过实线汇聚到包含 A1–A3 的共享基分组。
+composition:
+  caption: 研究假设：不同任务的功能 Jacobian 具有共享低维结构。
+  note: 示意图形（illustrative）：矩阵色块为固定种子生成的示意值，不代表真实实验数据；示意形状不暗示不同尺寸矩阵可直接线性组合。
+  vars: { sources: 4, targets: 3, rows: 5, cols: 6, trows: 3, tcols: 5, dir: row }
+  root:
+    column:
+      gap: 70
+      children:
+        - arrange:
+            direction: $dir
+            gap: 34
+            children:
+              map: { count: $sources, as: s }
+              body:
+                column:
+                  gap: 8
+                  align: center
+                  children:
+                    - text: { value: "J${i + 1}", size: 14, color: muted, weight: 600, align: center }
+                    - use: matrix
+                      id: J${i + 1}
+                      args: { rows: $rows, cols: $cols, seed: "= $i + 1", cell: 16, gap: 3 }
+        - group:
+            id: basis
+            direction: $dir
+            gap: 28
+            title: 共享一阶响应基
+            titleSize: 18
+            titleGap: 14
+            padding: [30, 18, 30, 22]
+            children:
+              map: { count: $targets, as: t }
+              body:
+                column:
+                  gap: 8
+                  align: center
+                  children:
+                    - use: matrix
+                      id: A${i + 1}
+                      args: { rows: $trows, cols: $tcols, seed: "= $i + 11", cell: 16, gap: 3 }
+                    - text: { value: "A${i + 1}", size: 13, color: muted, align: center }
+        - map: { count: $sources, as: s }
+          body:
+            connect:
+              from: J${i + 1}.bottom
+              to: "basis.top@${(i + 1) / ($sources + 1)}"
+              route: orthogonal
+              stroke: solid
+              color: muted
+              width: 1.6
+              stub: 16
+              radius: 12

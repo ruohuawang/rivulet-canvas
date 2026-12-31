@@ -10,13 +10,13 @@ const startedAt = new Date().toISOString();
 const timeoutMs = Number(process.env.RCP_DSH_PROBE_TIMEOUT_MS ?? 240_000);
 const effectiveTimeoutMs = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : 240_000;
 const deadline = Date.now() + effectiveTimeoutMs;
-const logDir = path.resolve(process.env.RCP_DSH_PROBE_LOG_DIR ?? path.join(root, '.probe', 'dsh-1.0.8'));
+const logDir = path.resolve(process.env.RCP_DSH_PROBE_LOG_DIR ?? path.join(root, '.probe', 'dsh-1.0.9'));
 const eventsPath = path.resolve(process.env.RCP_DSH_PROBE_EVENTS_PATH ?? path.join(logDir, 'probe-events.jsonl'));
 const browserEvidencePath = path.join(logDir, 'browser-evidence.json');
 const resultPath = path.join(logDir, 'probe-result.json');
 mkdirSync(logDir, { recursive: true });
 
-const dir = mkdtempSync(path.join(os.tmpdir(), 'rcp-dsh-1.0.8-'));
+const dir = mkdtempSync(path.join(os.tmpdir(), 'rcp-dsh-1.0.9-'));
 const env = {
   ...process.env,
   DSH_HOME: path.join(dir, 'home'),
@@ -188,7 +188,7 @@ async function killAllChildren() {
 }
 function cleanupTempDir() {
   const resolved = path.resolve(dir);
-  if (path.dirname(resolved) !== path.resolve(os.tmpdir()) || !path.basename(resolved).startsWith('rcp-dsh-1.0.8-')) return;
+  if (path.dirname(resolved) !== path.resolve(os.tmpdir()) || !path.basename(resolved).startsWith('rcp-dsh-1.0.9-')) return;
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
       rmSync(resolved, { recursive: true, force: true, maxRetries: 6, retryDelay: 250 });
@@ -288,7 +288,7 @@ try {
   const payload = {
     status,
     reason,
-    version: '1.0.8',
+    version: '1.0.9',
     result: 'turn-tail',
     startedAt,
     finishedAt: new Date().toISOString(),

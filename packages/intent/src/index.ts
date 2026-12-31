@@ -6,3 +6,8 @@ export { validateIntent } from './validate';
 export { compileIntent } from './compile';
 export { lowerDynamics } from './dynamics';
 export { expandRecipe, RECIPE_NAMES, type RecipeName } from './recipes';
+export {
+  compileComposition, COMPOSE_OPS, STDLIB_NAMES, COMPOSE_THEMES, SCALE_NAMES, sampleScale, scaleColor,
+  evaluateExpression, hash01,
+  ComposeError, type ComposeLimits, type CompositionResult, type CompositionStats,
+} from './compose';

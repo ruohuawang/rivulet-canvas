@@ -11,3 +11,5 @@ docs/screenshots/
 coverage/
 *.tsbuildinfo
 .DS_Store
+
+.compose-capture/

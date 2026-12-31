@@ -1,0 +1,90 @@
+version: 1
+title: Transformer 自注意力计算路径
+description: Q/K/V、注意力矩阵与算子计算路径，Q/K/V/P/O 复用同一个 matrix 定义。
+composition:
+  heading: Transformer 自注意力：Q/K/V、注意力矩阵与算子路径
+  caption: 4 个 token、dₖ = dᵥ = 3。Q、K、V、P、O 全部复用同一个 `matrix` 定义，算子路径由 `operator_flow` 组合。
+  note: 注意力矩阵 P 为真实小型数值 fixture：P = softmax(QKᵀ/√dₖ)，数值四舍五入到 3 位小数，颜色映射 teal 色标、domain [0, 1]。Q/K/V/O 的色块为固定种子生成的示意值（illustrative）。
+  root:
+    column:
+      gap: 58
+      align: center
+      children:
+        - row:
+            gap: 52
+            align: center
+            children:
+              - column:
+                  gap: 8
+                  align: center
+                  children:
+                    - text: { value: "Q  (4×3)", size: 13, color: muted, weight: 600, align: center }
+                    - id: Q
+                      use: matrix
+                      args: { rows: 4, cols: 3, seed: 21, cell: 18, gap: 3 }
+              - column:
+                  gap: 8
+                  align: center
+                  children:
+                    - text: { value: "K  (4×3)", size: 13, color: muted, weight: 600, align: center }
+                    - id: K
+                      use: matrix
+                      args: { rows: 4, cols: 3, seed: 22, cell: 18, gap: 3 }
+              - column:
+                  gap: 8
+                  align: center
+                  children:
+                    - text: { value: "V  (4×3)", size: 13, color: muted, weight: 600, align: center }
+                    - id: V
+                      use: matrix
+                      args: { rows: 4, cols: 3, seed: 23, cell: 18, gap: 3 }
+        - id: flow
+          use: operator_flow
+          args:
+            ops: ["QKᵀ", "÷ √dₖ", "softmax", "· V"]
+            boxWidth: 108
+            boxHeight: 42
+            gap: 36
+            fontSize: 15
+        - row:
+            gap: 64
+            align: center
+            children:
+              - column:
+                  gap: 8
+                  align: center
+                  children:
+                    - text: { value: "P = softmax(QKᵀ/√dₖ)   (4×4)", size: 13, color: muted, weight: 600, align: center }
+                    - id: P
+                      use: matrix_relation
+                      args:
+                        rows: 4
+                        cols: 4
+                        values: [0.281, 0.158, 0.281, 0.281, 0.158, 0.281, 0.281, 0.281, 0.23, 0.23, 0.41, 0.129, 0.18, 0.32, 0.32, 0.18]
+                        cell: 36
+                        gap: 4
+                        radius: 4
+                        scale: teal
+                        domain: [0, 1]
+                        showValues: true
+                        digits: 3
+                        fontSize: 9
+                        bracketGap: 10
+                        labelSize: 12
+                        colGroups:
+                          - { label: "k₁ k₂", span: 2 }
+                          - { label: "k₃ k₄", span: 2 }
+                        rowGroups:
+                          - { label: "q₁ q₂", span: 2 }
+                          - { label: "q₃ q₄", span: 2 }
+              - column:
+                  gap: 8
+                  align: center
+                  children:
+                    - text: { value: "O = P·V   (4×3)", size: 13, color: muted, weight: 600, align: center }
+                    - id: O
+                      use: matrix
+                      args: { rows: 4, cols: 3, seed: 31, cell: 18, gap: 3 }
+        - connect: { from: "Q.bottom", to: "op_0.top@0.25", route: orthogonal, color: muted, width: 1.6, stub: 18, arrow: true }
+        - connect: { from: "K.bottom", to: "op_0.top@0.75", route: orthogonal, color: muted, width: 1.6, stub: 18, arrow: true }
+        - connect: { from: V.bottom, to: "op_3.top@0.5", route: orthogonal, color: muted, width: 1.6, stub: 18, arrow: true }

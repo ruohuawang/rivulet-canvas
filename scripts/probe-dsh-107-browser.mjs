@@ -10,7 +10,7 @@ function redact(text) {
     .replace(/(Bearer\s+)[A-Za-z0-9._~+/=-]+/gi, `$1${REDACTED}`)
     .replace(/sk-[A-Za-z0-9_-]{8,}/g, REDACTED);
 }
-const logDir = path.resolve(process.env.RCP_DSH_PROBE_LOG_DIR ?? path.join(process.cwd(), '.probe', 'dsh-1.0.8'));
+const logDir = path.resolve(process.env.RCP_DSH_PROBE_LOG_DIR ?? path.join(process.cwd(), '.probe', 'dsh-1.0.9'));
 mkdirSync(logDir, { recursive: true });
 const evidencePath = path.join(logDir, 'browser-evidence.json');
 const evidence = {

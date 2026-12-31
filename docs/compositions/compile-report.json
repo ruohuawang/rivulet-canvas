@@ -1,0 +1,37 @@
+[
+  {
+    "file": "01-shared-jacobian-basis.yaml",
+    "width": 602,
+    "height": 398,
+    "elements": 179,
+    "compileMs": 103.8
+  },
+  {
+    "file": "02-transformer-attention.yaml",
+    "width": 624,
+    "height": 580,
+    "elements": 109,
+    "compileMs": 20.9
+  },
+  {
+    "file": "03-manifold-tangent-mapping.yaml",
+    "width": 936,
+    "height": 428,
+    "elements": 23,
+    "compileMs": 15.3
+  },
+  {
+    "file": "04-tucker-decomposition.yaml",
+    "width": 540,
+    "height": 465,
+    "elements": 83,
+    "compileMs": 18.1
+  },
+  {
+    "file": "05-autodiff-graph.yaml",
+    "width": 872,
+    "height": 436,
+    "elements": 63,
+    "compileMs": 21
+  }
+]
