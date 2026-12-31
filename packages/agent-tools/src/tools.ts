@@ -3,7 +3,7 @@ import { canonicalJson, createEmptyDocument, parseAndValidateImport, serializeYa
 import { summarizeNode, getPorts } from '@rcp/components/catalog';
 import { recomputeDocument } from '@rcp/runtime';
 import { buildClipboardPayload, packRcanvas, remapDocumentIds, CANVAS_MIME } from '@rcp/clipboard';
-import { compileIntent, IntentError, INTENT_DOCUMENT_V1_SCHEMA, normalizeIntent, parseIntentInput } from '@rcp/intent';
+import { compileIntent, IntentError, INTENT_DOCUMENT_V1_SCHEMA } from '@rcp/intent';
 import { CanvasToolError, checkDocumentAccess, type CanvasTool, type ToolCallResult, type ToolContext } from './types';
 
 function str(v: Json | undefined, fallback: string): string {
@@ -79,6 +79,11 @@ export const CANVAS_TOOLS: CanvasTool[] = [
           variableCount: Object.keys(doc.variables).length, computationCount: Object.keys(doc.computations).length,
           annotationCount: Object.keys(doc.annotations).length, theme: doc.theme.preset,
           presentationSuggestion: doc.metadata.description?.includes('inline') ? 'inline' : 'workspace',
+          compositionNodes: Object.values(doc.nodes).filter(n => n.props.compositionSource !== undefined).map(n => n.id).slice(0, 500),
+          boundControls: Object.values(doc.nodes).filter(n => n.type.startsWith('control.')).slice(0, 500).map(n => {
+            const variableId = n.bindings.value ?? n.bindings.checked;
+            return { nodeId: n.id, variableId: variableId ?? null, value: variableId ? doc.variables[variableId]?.value ?? null : null };
+          }),
           nodes: nodes.slice(0, 500).map(n => ({
             id: n.id, type: n.type, label: summarizeNode(n),
             ...(includeLayout ? { transform: n.transform } : {}),
@@ -91,7 +96,7 @@ export const CANVAS_TOOLS: CanvasTool[] = [
   },
   {
     name: 'canvas_patch',
-    description: 'Apply RFC6902 subset operations with optimistic revision check. Sensitive Agent edits return a Ghost Edit preview for user approval.',
+    description: 'Apply RFC6902 subset operations with optimistic revision check. Update bound controls through /variables/{variableId}/value; canvas_read summary lists boundControls. Sensitive Agent edits return a Ghost Edit preview for user approval.',
     parameters: {
       type: 'object', additionalProperties: false, required: ['id', 'baseRevision', 'operations'],
       properties: {
@@ -104,12 +109,26 @@ export const CANVAS_TOOLS: CanvasTool[] = [
     outputSchema: { type: 'object', required: ['ok'], properties: { ok: { type: 'boolean' }, data: {}, error: { type: 'object' } } },
     async execute(args, ctx) {
       const id = str(args.id, ''); checkDocumentAccess(ctx, id);
+      const doc = await ctx.engine.read(id, `agent:${ctx.sessionId}`);
+      const operations = ((args.operations as Json[]) ?? []).map(operation => {
+        if (!operation || typeof operation !== 'object' || Array.isArray(operation) || typeof operation.path !== 'string') return operation;
+        const match = /^\/nodes\/([^/]+)\/props\/(value|checked)$/.exec(operation.path);
+        if (!match) return operation;
+        const node = doc.nodes[match[1]];
+        const variableId = node?.type.startsWith('control.') ? node.bindings[match[2]] : undefined;
+        if (!variableId || !doc.variables[variableId]) return operation;
+        if (operation.op !== 'replace') {
+          throw new CanvasToolError('BOUND_CONTROL_USE_VARIABLE', `Use /variables/${variableId}/value for bound control operations.`, false);
+        }
+        // Treat a control value edit as an edit to its authoritative variable.
+        return { ...operation, path: `/variables/${variableId}/value` };
+      });
       const result = await ctx.engine.commitTransaction({
         documentId: id,
         baseRevision: num(args.baseRevision, 0),
         actorId: `agent:${ctx.sessionId}`,
         origin: 'agent',
-        operations: (args.operations as Json[]) ?? [],
+        operations,
       });
       if (result.status === 'committed') return { status: 'committed', revision: result.revision, transactionId: result.transactionId };
       if (result.status === 'pending') return { status: 'pending', previewId: result.previewId, baseRevision: result.baseRevision, reason: result.preview.reason, ghost: result.preview.ghost };
@@ -250,7 +269,7 @@ export const CANVAS_TOOLS: CanvasTool[] = [
   },
   {
     name: 'canvas_create_intent',
-    description: 'Create the complete canvas directly in ONE call. For a plane-to-surface diagram use intent {version:1,title,drawing:{kind:"mapping",intro,formula,left,right,arrow,sourcePoint,targetPoint,sourceVectors,targetVectors,curvature,notes:[{label,text}]}}. For attention or a weighted flow use {version:1,title,drawing:{kind:"weighted_flow",intro,input,output,roles:[{label,text}],steps:[{label,text}],labels,scores,dimension,weightLabel,notice}}. The tool draws, lays out, computes softmax and binds arrows automatically. Use the user’s language and label illustrative scores. For other diagrams use nodes/edges or controls/compute/views. Use inline for chat. No shell, files, desktop inspection, screenshots, test canvases or exports. On validation failure correct the indicated field once.',
+    description: 'Create the complete canvas directly in ONE call. For reusable responsive graphics use intent {version:1,title,controls,composition:{vars,bindings,define,root}}. Bind declared vars to control IDs and use composition root/use for reusable components. For a plane-to-surface diagram use intent {version:1,title,drawing:{kind:"mapping",intro,formula,left,right,arrow,sourcePoint,targetPoint,sourceVectors,targetVectors,curvature,notes:[{label,text}]}}. For attention or a weighted flow use {version:1,title,drawing:{kind:"weighted_flow",intro,input,output,roles:[{label,text}],steps:[{label,text}],labels,scores,dimension,weightLabel,notice}}. For other diagrams use nodes/edges or controls/compute/views. Use inline for chat. No shell, files, desktop inspection, screenshots, test canvases or exports. On validation failure correct the indicated field once.',
     parameters: {
       type: 'object', additionalProperties: false, required: ['intent'],
       properties: {
@@ -264,26 +283,13 @@ export const CANVAS_TOOLS: CanvasTool[] = [
     async execute(args, ctx) {
       let compiled;
       try {
-        const parsed = parseIntentInput(args.intent);
-        const normalized = normalizeIntent(parsed.value);
-        if (args.title !== undefined || args.labels !== undefined) {
-          if (!normalized || typeof normalized !== 'object' || Array.isArray(normalized)) throw new CanvasToolError('INVALID_ARGS', 'Intent must be an object', false);
-          const editable = normalized as import('@rcp/intent').IntentDocumentV1;
-          if (typeof args.title === 'string') editable.title = args.title;
-          const labels = (args.labels ?? {}) as Record<string, string>;
-          const items = [
-            ...(editable.groups ?? []), ...(editable.nodes ?? []), ...(editable.controls ?? []),
-            ...(editable.compute ?? []), ...(editable.views ?? []),
-          ];
-          for (const [id, label] of Object.entries(labels)) {
-            const item = items.find(x => x && x.id === id);
-            if (!item) throw new CanvasToolError('UNKNOWN_LABEL_ID', 'Unknown label id: ' + id + '. Available IDs: ' + items.map(x => x?.id).filter(Boolean).join(', '), false);
-            item.label = label;
-          }
-          compiled = await compileIntent(editable, { now: new Date().toISOString() });
-        } else {
-          compiled = await compileIntent(normalized, { now: new Date().toISOString() });
-        }
+        // The compiler needs the original composition to persist its editable source.
+        // Normalizing here would expand and remove it before compilation.
+        compiled = await compileIntent(args.intent, {
+          now: new Date().toISOString(),
+          ...(typeof args.title === 'string' ? { titleOverride: args.title } : {}),
+          ...(args.labels !== undefined ? { labelOverrides: args.labels as Record<string, string> } : {}),
+        });
       } catch (e) {
         if (e instanceof IntentError) {
           throw new CanvasToolError(e.code, e.message, false, { diagnostics: e.diagnostics as unknown as Json });
@@ -304,6 +310,7 @@ export const CANVAS_TOOLS: CanvasTool[] = [
         presentation: args.presentation === 'workspace' ? 'workspace' : 'inline',
         warnings: compiled.warnings as unknown as Json,
         stats: compiled.stats as unknown as Json,
+        compositionNodes: Object.values(doc.nodes).filter(n => n.props.compositionSource !== undefined).map(n => n.id) as unknown as Json,
       };
     },
   },

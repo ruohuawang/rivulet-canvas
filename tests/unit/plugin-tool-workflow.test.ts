@@ -108,5 +108,5 @@ describe('plugin entry lifecycle and capability issuance', () => {
       await expect(create.execute({ title: 'After dispose' }, { agent: { id: 'session-2' } }))
         .rejects.toThrow(/disposed/);
     } finally { dispose(); }
-  });
+  }, process.platform === 'win32' ? 120_000 : 20_000);
 });

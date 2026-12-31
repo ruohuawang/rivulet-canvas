@@ -37,6 +37,16 @@ export function recomputeCompositions(doc: RcpDocument): RcpDocument {
   if (Object.keys(computed.errors).length) throw new Error(Object.values(computed.errors).join('; '));
   const next = computed.document;
   for (const node of Object.values(next.nodes)) {
+    // Bound variables are authoritative. Keep serialized control props in sync
+    // for snapshots, alternate renderers and subsequent edits.
+    if (node.type.startsWith('control.')) {
+      for (const prop of ['value', 'checked']) {
+        const variableId = node.bindings[prop];
+        if (variableId && next.variables[variableId]) {
+          node.props[prop] = structuredClone(next.variables[variableId].value);
+        }
+      }
+    }
     const source = node.props.compositionSource as unknown as CompositionSource | undefined;
     if (!source) continue;
     const result = compileBoundComposition({ ...source.dsl, bindings: source.bindings }, next.variables);

@@ -100,7 +100,7 @@ describe('DSH owner route', () => {
 
   it('rejects missing/wrong/cross-session/cross-document/expired/rotated capabilities and malformed origins', async () => {
     const doc = controlDoc();
-    const { engine, grants, key, call } = await setup(doc, 'session-a', '5000');
+    const { engine, grants, key, call } = await setup(doc, 'session-a', '120000');
     const otherDoc = createEmptyDocument('Other');
     await engine.putInitial(otherDoc);
     expect((await call('read', { capability: null as unknown as string })).status).toBe(403);
@@ -116,8 +116,9 @@ describe('DSH owner route', () => {
     expect((await call('read', { capability: canvasCapability('session-b', doc.id), session: 'session-b' })).status).toBe(200);
     expect((await call('read', { capability: canvasCapability('session-b', doc.id), session: 'session-b', id: otherDoc.id })).status).toBe(403); // cross-document token
     expect((await call('read', { capability: canvasCapability('session-b', otherDoc.id), session: 'session-b', id: otherDoc.id })).status).toBe(200);
-    // Expiry check (TTL = 5s)
-    const expired = canvasCapability('session-a', doc.id, Date.now() - 10_000);
+    // Use an explicitly expired token so slow Windows ACL operations cannot
+    // expire the valid token during the other checks.
+    const expired = canvasCapability('session-a', doc.id, Date.now() - 240_000);
     expect((await call('read', { capability: expired })).status).toBe(403);
     // Key rotation invalidates old tokens immediately
     rotateCapabilityKey();
