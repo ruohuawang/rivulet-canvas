@@ -31,6 +31,19 @@ delete env.RCP_BRIDGE_URL;
 delete env.RCP_BRIDGE_TOKEN;
 mkdirSync(env.DSH_HOME, { recursive: true });
 mkdirSync(env.RCP_STORE_DIR, { recursive: true });
+// On POSIX, DSH's first-use default workspace resolves Documents via
+// `xdg-user-dir DOCUMENTS`. Point it at the isolated temp home so a fresh
+// CI profile has an active workspace instead of an inert "Choose workspace" composer.
+if (process.platform !== 'win32') {
+  const documents = path.join(dir, 'documents');
+  const configHome = path.join(env.DSH_HOME, '.config');
+  mkdirSync(documents, { recursive: true });
+  mkdirSync(configHome, { recursive: true });
+  writeFileSync(path.join(configHome, 'user-dirs.dirs'),
+    `XDG_DOCUMENTS_DIR="${documents.replace(/"/g, '\\"')}"\n`);
+  env.XDG_CONFIG_HOME = configHome;
+  env.XDG_DOCUMENTS_DIR = documents;
+}
 
 const REDACTED = '[REDACTED]';
 function redact(text) {

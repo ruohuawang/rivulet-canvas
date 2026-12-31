@@ -29,6 +29,8 @@ node scripts/probe-dsh-107.mjs
 
 The orchestrator creates a temporary directory under `os.tmpdir()` for
 `DSH_HOME`, `RCP_STORE_DIR`, the model patch and the isolated `--profile rcp-probe`.
+On POSIX it also points `XDG_CONFIG_HOME`/`XDG_DOCUMENTS_DIR` at that temporary
+home so DSH's first-use default workspace is available and the composer is active.
 It starts `scripts/probe-dsh-107-model.mjs`, waits for a valid port file and a
 listening socket, adds `packages/adapter-deepseek/plugin` to the profile, starts
 `dsh web --no-open --port 0`, extracts the URL printed on `dsh web:`, and runs
