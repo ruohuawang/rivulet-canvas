@@ -80,20 +80,27 @@ async function waitForTurnTail(page) {
 }
 
 let browser;
+let page;
 try {
   const url = process.env.RCP_DSH_PROBE_URL;
   if (!url) throw new Error('RCP_DSH_PROBE_URL required');
   browser = await chromium.launch({ headless: true,
     ...(process.env.RCP_CHROME_PATH ? { executablePath: process.env.RCP_CHROME_PATH } : {}) });
-  const page = await browser.newPage({ viewport: { width: 1400, height: 1000 },
+  page = await browser.newPage({ viewport: { width: 1400, height: 1000 },
     permissions: ['clipboard-read', 'clipboard-write'] });
   page.on('console', msg => { if (msg.type() === 'error') evidence.consoleErrors.push(redact(msg.text())); });
   page.on('pageerror', err => evidence.pageErrors.push(redact(err.message)));
 
   await page.goto(url, { waitUntil: 'domcontentloaded' });
-  const acknowledge = page.getByRole('button', { name: '继续', exact: true });
-  await acknowledge.waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {});
-  if (await acknowledge.isVisible()) await acknowledge.click();
+  // A fresh DSH profile shows first-use modals that set appRoot.inert until
+  // acknowledged; dismiss welcome notice and API-key onboarding in zh/en.
+  const dismiss = page.getByRole('button', { name: /^(继续|Continue|稍后配置|Configure later)$/ }).first();
+  for (let round = 0; round < 3; round++) {
+    await dismiss.waitFor({ state: 'visible', timeout: 3_000 }).catch(() => {});
+    if (!(await dismiss.isVisible().catch(() => false))) break;
+    await dismiss.click();
+    await dismiss.waitFor({ state: 'hidden', timeout: 10_000 }).catch(() => {});
+  }
   // DSH's composer starts as an inert [data-composer-input] and becomes
   // contenteditable once a session is active; activate it if needed.
   const editable = page.locator('[data-composer-input][contenteditable="true"], [contenteditable="true"]').first();
