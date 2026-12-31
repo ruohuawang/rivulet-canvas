@@ -75,6 +75,55 @@ Adjust controls in the conversation to explore the result. Use **独立画布** 
 
 Examples in this repository include a [conceptual weight-function diagram](examples/conceptual-weight-function.intent.json) and screenshots of a [yield curve](docs/examples/treasury.jpg), [gradient descent](docs/examples/gradient.jpg), and an [order workflow](docs/examples/orders.jpg).
 
+### Compositional graphics (1.0.9)
+
+1.0.9 adds a declarative `composition` engine: a figure is written as a `composition` of at most 60 lines (`examples/compositions/*.yaml`) built from reusable components (`matrix`, `tensor`, `vector_space`, `layer_stack`, `operator_flow`, `matrix_relation`), compiled to an ordinary `diagram.vector` node that you can drag, copy and export in the standalone canvas. The three acceptance figures below are rendered straight from the sources in this repository; the prompt used to test each one is included so you can reproduce it.
+
+#### Shared first-order response basis
+
+Four 5×6 Jacobians (J1–J4) connect through orthogonal solid lines into a titled group, "Shared first-order response basis", holding three 3×5 basis matrices (A1–A3). Change `sources`, `targets` or `dir` in `vars` and the layout, connector landing points and canvas size recompute automatically.
+
+**Test prompt**
+
+> Draw a research-hypothesis figure: four 5×6 matrices J1–J4 in a row on top (each with a label above it), and below them a rounded group titled "Shared first-order response basis" containing three 3×5 matrices A1–A3 in a row. Each J sends a grey solid line through orthogonal routing to one of four evenly spaced points on the top edge of the group. A footnote explains that the matrix cells are illustrative values from fixed seeds, not real experimental data, and that the shapes do not imply matrices of different sizes can be combined linearly. Also support changing the number of sources to 3 or 5, the number of targets to 2 or 4, or switching the direction to vertical.
+
+![Shared first-order response basis: four 5×6 matrices converging into a group of three 3×5 matrices](docs/compositions/01-shared-jacobian-basis.png)
+
+Source: [examples/compositions/01-shared-jacobian-basis.yaml](examples/compositions/01-shared-jacobian-basis.yaml)
+
+#### Transformer self-attention path
+
+Q, K and V (4×3 each) sit on top, an `operator_flow` row `QKᵀ → ÷ √dₖ → softmax → · V` in the middle, and below it the 4×4 attention matrix P (real softmax values, teal scale, domain [0, 1], row and column groups) next to the output O = P·V. Q, K, V, P and O all reuse the same `matrix` definition.
+
+**Test prompt**
+
+> Draw a Transformer self-attention computation-path figure: Q (4×3), K (4×3) and V (4×3) matrices side by side at the top; a row of four operator boxes QKᵀ, ÷ √dₖ, softmax, · V connected in order by arrows, with orthogonal arrows from the bottom of Q and K into QKᵀ and from V into · V; below on the left the 4×4 attention matrix P = softmax(QKᵀ/√dₖ) with real softmax values rounded to three decimals, mapped onto the teal scale over [0, 1], column groups k₁ k₂ / k₃ k₄ on top and row groups q₁ q₂ / q₃ q₄ on the right; on the right the output matrix O = P·V (4×3). All matrices reuse one matrix component and the operator row reuses operator_flow.
+
+![Transformer self-attention: Q/K/V, attention matrix and operator path](docs/compositions/02-transformer-attention.png)
+
+Source: [examples/compositions/02-transformer-attention.yaml](examples/compositions/02-transformer-attention.yaml)
+
+#### Automatic-differentiation graph
+
+Two custom components — `var_node` (rounded variable node with a math label) and `op_node` (circular operator node) — build the forward and backward passes of L = (σ(wx + b) − y)²: the forward row runs left to right with inputs w, b, y joining from below, the gradient rows run right to left and branch at ∂L/∂z into w, b and x, with purple connectors labelled "反向" (backward) and "∂L/∂b".
+
+**Test prompt**
+
+> Draw an automatic-differentiation graph titled "自动微分计算图：L = (σ(wx + b) − y)² 的前向与反向". First define two reusable components: a rounded-rectangle variable node (math-font label, configurable border colour and width) and a circular operator node (filled, math symbol). The forward row runs left to right: x, ×, a = w·x, +, z = a + b, σ, h = σ(z), −, L = (h − y)², joined by straight arrows; the next row holds the inputs w, b, y, each connected upward by an orthogonal arrow to the bottom of ×, + and −. The first backward row runs right to left: ∂L/∂h, ×, ∂L/∂z, ·x, ∂L/∂w; the second row holds ∂L/∂x, ·w, ∂L/∂b. A purple orthogonal arrow labelled "反向" runs from the bottom of L to ∂L/∂h, and two purple orthogonal arrows branch from the bottom of ∂L/∂z to ·w (then left to ∂L/∂x) and to ∂L/∂b, the latter labelled "∂L/∂b". A footnote lists the backward formulas for ∂L/∂h, ∂L/∂z, ∂L/∂w, ∂L/∂b and ∂L/∂x.
+
+![Automatic-differentiation graph: forward and backward branching and merging](docs/compositions/05-autodiff-graph.png)
+
+Source: [examples/compositions/05-autodiff-graph.yaml](examples/compositions/05-autodiff-graph.yaml)
+
+To reproduce (from the repository root, after `corepack pnpm install` and `corepack pnpm exec playwright install chromium`):
+
+```bash
+node scripts/capture-compositions.mjs              # regenerate docs/compositions/*.png
+node scripts/capture-compositions.mjs --workspace  # also capture standalone-canvas screenshots
+node scripts/benchmark-composition.mjs             # compile time and payload benchmark
+corepack pnpm exec playwright test tests/e2e/v109-composition.spec.ts
+```
+
 ## Build from source
 
 Node.js 20.19 or newer and Corepack are required. From the repository root:

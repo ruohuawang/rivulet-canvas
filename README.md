@@ -66,6 +66,55 @@ dsh plugin --profile <name> add "https://github.com/ruohuawang/rivulet-canvas.gi
 
 ![电商订单履约流程画布](docs/examples/orders.jpg)
 
+### 1.0.9 组合图形（Compositional Graphics）
+
+1.0.9 新增声明式 `composition` 图形引擎：一张图写成一段不超过 60 行的 `composition`（`examples/compositions/*.yaml`），由 `matrix`、`tensor`、`vector_space`、`layer_stack`、`operator_flow`、`matrix_relation` 等可复用组件组合而成，编译为普通的 `diagram.vector` 节点，在独立画布中直接拖拽、复制和导出。下面三张验收图均由仓库内的源文件直接编译渲染，图片下方附有本次测试使用的提示词，可直接复现。
+
+#### 共享一阶响应基
+
+四个 5×6 的功能 Jacobian（J1–J4）用实线经正交路由汇聚到带标题的分组“共享一阶响应基”，分组内是三个 3×5 的基矩阵（A1–A3）。修改 `vars` 里的 `sources`、`targets`、`dir` 后，行列排布、连线落点与画布尺寸会自动重算。
+
+**测试提示词**
+
+> 画一张研究假设示意图：上方横排四个 5×6 的矩阵 J1–J4（每个矩阵上方有标签），下方是一个带标题“共享一阶响应基”的圆角分组，分组内横排三个 3×5 的矩阵 A1–A3。四个 J 各引出一条灰色实线，经正交路由汇聚到分组顶边的四个均分落点。底部注释说明：矩阵色块为固定种子生成的示意值，不代表真实实验数据；示意形状不暗示不同尺寸矩阵可直接线性组合。另外支持把源数量改成 3 或 5、目标数量改成 2 或 4、或把方向改成纵向。
+
+![共享一阶响应基：四个 5×6 矩阵汇聚到包含三个 3×5 矩阵的分组](docs/compositions/01-shared-jacobian-basis.png)
+
+源文件：[examples/compositions/01-shared-jacobian-basis.yaml](examples/compositions/01-shared-jacobian-basis.yaml)
+
+#### Transformer 自注意力计算路径
+
+顶部是 Q、K、V 三个 4×3 矩阵，中间是由 `operator_flow` 组合的算子路径 `QKᵀ → ÷ √dₖ → softmax → · V`，下方是带行列分组的 4×4 注意力矩阵 P（真实 softmax 数值、teal 色标、domain [0, 1]）与输出矩阵 O = P·V。Q/K/V/P/O 全部复用同一个 `matrix` 定义。
+
+**测试提示词**
+
+> 画一张 Transformer 自注意力计算路径图：顶部并排 Q (4×3)、K (4×3)、V (4×3) 三个矩阵；中间一行四个算子方框 QKᵀ、÷ √dₖ、softmax、· V，用箭头依次相连，Q 和 K 的底部用折线箭头指向 QKᵀ，V 指向 · V；下方左边是 4×4 注意力矩阵 P = softmax(QKᵀ/√dₖ)，单元格显示三位小数的真实 softmax 数值，用 teal 色标映射 [0, 1]，顶部标出列分组 k₁ k₂ / k₃ k₄、右侧标出行分组 q₁ q₂ / q₃ q₄；右边是 O = P·V (4×3) 矩阵。所有矩阵复用同一个 matrix 组件，算子路径复用 operator_flow 组件。
+
+![Transformer 自注意力：Q/K/V、注意力矩阵与算子路径](docs/compositions/02-transformer-attention.png)
+
+源文件：[examples/compositions/02-transformer-attention.yaml](examples/compositions/02-transformer-attention.yaml)
+
+#### 自动微分计算图
+
+用自定义组件 `var_node`（圆角变量节点，数学字体标签）与 `op_node`（圆形算子节点）拼出 L = (σ(wx + b) − y)² 的前向与反向：前向一行横向连接，输入 w、b、y 自下而上汇入；反向梯度行自右向左，在 ∂L/∂z 处分叉到 w、b、x 三个输入，紫色连线带“反向”和“∂L/∂b”标签。
+
+**测试提示词**
+
+> 画一张自动微分计算图，标题为“自动微分计算图：L = (σ(wx + b) − y)² 的前向与反向”。先定义两个可复用组件：圆角矩形的变量节点（数学字体标签、可指定边框颜色和宽度）和圆形的算子节点（填充色、数学符号）。前向行从左到右依次是 x、×、a = w·x、+、z = a + b、σ、h = σ(z)、−、L = (h − y)²，用直线箭头连接；下一行放输入 w、b、y，分别用折线箭头向上连到 ×、+、− 的底部。反向部分第一行从右到左是 ∂L/∂h、×、∂L/∂z、·x、∂L/∂w，第二行是 ∂L/∂x、·w、∂L/∂b；L 的底部用紫色折线箭头指向 ∂L/∂h 并标注“反向”，∂L/∂z 的底部分叉出两条紫色折线箭头，分别指向 ·w（再向左到 ∂L/∂x）和 ∂L/∂b，并标注“∂L/∂b”。底部注释写出 ∂L/∂h、∂L/∂z、∂L/∂w、∂L/∂b、∂L/∂x 的反向公式。
+
+![自动微分计算图：前向与反向的分支和汇聚](docs/compositions/05-autodiff-graph.png)
+
+源文件：[examples/compositions/05-autodiff-graph.yaml](examples/compositions/05-autodiff-graph.yaml)
+
+复现命令（在仓库根目录执行，需先 `corepack pnpm install` 与 `corepack pnpm exec playwright install chromium`）：
+
+```bash
+node scripts/capture-compositions.mjs              # 重新生成 docs/compositions/*.png
+node scripts/capture-compositions.mjs --workspace  # 同时生成独立画布截图
+node scripts/benchmark-composition.mjs             # 组合图形编译耗时与体积基准
+corepack pnpm exec playwright test tests/e2e/v109-composition.spec.ts
+```
+
 ## Windows 安装
 
 1. 准备 Node.js 20.19 或更高版本、pnpm 和 DeepSeek Harness 0.3.0-rc.5 或更高版本。打开 PowerShell，分别运行 `node --version`、`npm --version` 和 `dsh --version`，确认命令可用。
