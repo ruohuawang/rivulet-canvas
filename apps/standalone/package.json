@@ -19,6 +19,7 @@
     "@rcp/bridge": "workspace:*",
     "@rcp/scene": "workspace:*",
     "@rcp/runtime": "workspace:*",
+    "@rcp/intent": "workspace:*",
     "@rcp/sdk": "workspace:*",
     "@rcp/components": "workspace:*",
     "@rcp/renderer": "workspace:*",

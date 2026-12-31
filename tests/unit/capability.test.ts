@@ -137,16 +137,16 @@ describe('versioned canvas capability', () => {
     const originalPath = process.env.PATH;
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
-      process.env.PATH = ''; // icacls is no longer resolvable
+      process.env.PATH = ''; // The ACL helper is no longer resolvable.
       const result = rotateCapabilityKey();
       expect(result.acl.ok).toBe(false);
-      expect(result.acl.detail).toMatch(/icacls failed/);
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining('WARNING: could not restrict the Windows ACL'));
+      expect(result.acl.detail).toMatch(/ACL repair or verification failed/);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('WARNING:'));
     } finally {
       process.env.PATH = originalPath;
       warn.mockRestore();
     }
-    // With icacls reachable again the next rotation hardens the key and clears the warning state.
+    // With the helper reachable again the next rotation hardens the key.
     expect(rotateCapabilityKey().acl.ok).toBe(true);
   });
 

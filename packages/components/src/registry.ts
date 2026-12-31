@@ -1,6 +1,6 @@
 import Ajv2020 from 'ajv/dist/2020.js';
 import type { ComponentDefinition, FieldDefinition, PortDefinition } from '@rcp/sdk';
-import { VECTOR_SCENE_SCHEMA, type Json, type RcpNode, type ValidationIssue } from '@rcp/protocol';
+import { COMPOSITION_SOURCE_SCHEMA, VECTOR_SCENE_SCHEMA, type Json, type RcpNode, type ValidationIssue } from '@rcp/protocol';
 
 const DEFAULT_PORTS: PortDefinition[] = [
   { id: 'out', direction: 'out', side: 'auto', label: 'Output', dataType: 'any' },
@@ -59,7 +59,7 @@ const VALUE_FIELD: FieldDefinition = { key: 'value', label: 'Value', kind: 'numb
 
 export const CATALOG: Record<string, ComponentDefinition> = {
   'diagram.vector': def({ type: 'diagram.vector', category: 'primitive', label: 'Vector diagram', width: 720, height: 420,
-    properties: { scene: VECTOR_SCENE_SCHEMA }, defaultProps: { label: 'Vector diagram', scene: { width: 720, height: 420, elements: [] } },
+    properties: { scene: VECTOR_SCENE_SCHEMA, compositionSource: COMPOSITION_SOURCE_SCHEMA }, defaultProps: { label: 'Vector diagram', scene: { width: 720, height: 420, elements: [] } },
     fields: [TEXT_FIELD, { key: 'scene', label: 'Vector scene (JSON)', kind: 'json' }], capabilities: { rotatable: false } }),
   // ---- Primitives ----
   'primitive.rect': def({ type: 'primitive.rect', category: 'primitive', label: 'Rectangle', properties: { description: { type: 'string', maxLength: 2000 }, fill: { type: 'string' }, stroke: { type: 'string' }, strokeWidth: { type: 'number' }, radius: { type: 'number' }, opacity: { type: 'number' } }, defaultProps: { label: 'Rectangle', fill: 'var(--rc-surface)', stroke: 'var(--rc-organic)', strokeWidth: 1.5, radius: 12 }, fields: [TEXT_FIELD, { key: 'description', label: 'Description', kind: 'textarea' }, { key: 'fill', label: 'Fill', kind: 'color' }, { key: 'stroke', label: 'Stroke', kind: 'color' }] }),

@@ -19,10 +19,10 @@ const rules = {
   'agent-tools': ['agent-tools', 'protocol', 'core', 'clipboard', 'sdk', 'components', 'scene', 'runtime', 'storage', 'intent', 'layout'],
   // The DeepSeek plugin is a self-contained SSR bundle: public core/runtime/catalog entrypoints
   // are required to host the DocumentEngine and recompute loop inside the host process.
-  'adapter-deepseek': ['adapter-deepseek', 'protocol', 'sdk', 'agent-tools', 'core', 'runtime', 'components', 'clipboard'],
+  'adapter-deepseek': ['adapter-deepseek', 'protocol', 'sdk', 'agent-tools', 'core', 'runtime', 'components', 'clipboard', 'intent'],
   'adapter-rivulet': ['adapter-rivulet', 'protocol', 'sdk'],
   'adapter-mcp-apps': ['adapter-mcp-apps', 'protocol', 'sdk'],
-  bridge: ['bridge', 'protocol', 'core', 'runtime', 'components', 'agent-tools'],
+  bridge: ['bridge', 'protocol', 'core', 'runtime', 'components', 'agent-tools', 'intent'],
   cli: ['cli', 'protocol', 'components', 'clipboard', 'agent-tools', 'bridge', 'intent', 'layout'],
   'adapter-mcp-server': ['adapter-mcp-server', 'protocol', 'agent-tools', 'bridge'],
   'design-system': ['design-system'],

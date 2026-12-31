@@ -1,6 +1,6 @@
 ---
 name: rivulet-canvas
-description: Create, edit and inspect interactive Rivulet Canvas documents from the user's current request. Use when the user asks for a diagram, flowchart, chart, interactive control or parameter experiment, mathematical or conceptual diagram, matrix/tensor/operator-graph or other compositional figure, or to view/edit/export an existing canvas. Generate a new intent for each new canvas.
+description: Create, edit and inspect interactive Rivulet Canvas documents from the user's current request. Use when the user asks for a diagram, flowchart, chart, interactive control or parameter experiment, mathematical or conceptual diagram, matrix/tensor/operator-graph or other compositional figure, or to view/edit/export an existing canvas. Generate a new intent for each new canvas. Reuse existing documents for parameter changes.
 ---
 
 # Rivulet Canvas
@@ -39,3 +39,13 @@ Check the tools actually exposed by the current host before promising rendering.
 - Never automatically accept proposed Ghost Edits; the user reviews and approves them in the workspace.
 - Expressions use the supported deterministic evaluator and cannot run arbitrary code. Do not invent arbitrary JS or unregistered component types.
 - Portable share links contain a canvas snapshot; warn the user to review the content before sharing.
+
+## Editable composition
+
+Create a composition once. Bind declared DSL variables to existing controls when
+the user needs live parameter changes. Use the standalone Inspector for matrix
+dimensions, labels, color scales and direction. Edits update the source and
+rebuild the scene in one revision. Use a static vector diagram for fixed artwork.
+For a selection copy, explain that the result is a static snapshot. The DSH host
+supports turn-tail cards and public controls. Body interleaving remains limited
+by the public host interface.

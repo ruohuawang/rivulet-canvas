@@ -113,7 +113,12 @@ export function extractSelection(doc: RcpDocument, selectedIds: string[]): Selec
   const explicit = selectedIds.filter(id => Boolean(doc.nodes[id]));
   const includedNodeIds = collectAncestors(doc, collectDescendants(doc, explicit));
   const nodes: Record<string, RcpNode> = {};
-  for (const id of includedNodeIds) nodes[id] = structuredClone(doc.nodes[id]);
+  for (const id of includedNodeIds) {
+    nodes[id] = structuredClone(doc.nodes[id]);
+    // A selection is a static snapshot. Its source can depend on elements
+    // outside the selection, so never claim that the source is closed.
+    delete nodes[id].props.compositionSource;
+  }
 
   const boundaryEdges: BoundaryEdge[] = [];
   const edges: Record<string, RcpEdge> = {};
@@ -130,6 +135,7 @@ export function extractSelection(doc: RcpDocument, selectedIds: string[]): Selec
   const rootVars = new Set<string>();
   for (const n of Object.values(nodes)) {
     for (const varRef of Object.values(n.bindings)) rootVars.add(varRef.split('.')[0]);
+    // Preserve the current input variables for the static snapshot.
   }
   // Upstream producers and transitive input dependencies via DAG plan (never downstream consumers).
   const { vars: includedVars, comps: includedComps } = computeUpstreamDependencies(doc, rootVars);

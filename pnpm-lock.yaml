@@ -336,6 +336,9 @@ importers:
       '@rcp/editor':
         specifier: workspace:*
         version: link:../../packages/editor
+      '@rcp/intent':
+        specifier: workspace:*
+        version: link:../../packages/intent
       '@rcp/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -387,6 +390,9 @@ importers:
       '@rcp/core':
         specifier: workspace:*
         version: link:../core
+      '@rcp/intent':
+        specifier: workspace:*
+        version: link:../intent
       '@rcp/protocol':
         specifier: workspace:*
         version: link:../protocol
@@ -480,6 +486,9 @@ importers:
       '@rcp/core':
         specifier: workspace:*
         version: link:../core
+      '@rcp/intent':
+        specifier: workspace:*
+        version: link:../intent
       '@rcp/protocol':
         specifier: workspace:*
         version: link:../protocol
@@ -3220,7 +3229,7 @@ snapshots:
     dependencies:
       '@hono/node-server': 2.2.0(hono@4.13.28)
       ajv: 8.20.0
-      ajv-formats: 3.0.1
+      ajv-formats: 3.0.1(ajv@8.20.0)
       content-type: 1.0.5
       cors: 2.8.6
       cross-spawn: 7.1.2
@@ -3601,8 +3610,8 @@ snapshots:
 
   acorn@8.19.2: {}
 
-  ajv-formats@3.0.1:
-    dependencies:
+  ajv-formats@3.0.1(ajv@8.20.0):
+    optionalDependencies:
       ajv: 8.20.0
 
   ajv@6.15.0:

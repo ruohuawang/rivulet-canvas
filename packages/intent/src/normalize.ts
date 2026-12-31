@@ -1,6 +1,8 @@
 import { IntentError } from './types';
 import { expandDrawing } from './drawing';
-import { compileComposition, ComposeError } from './compose';
+import { ComposeError } from './compose';
+import { compileBoundComposition } from './composition-source';
+import type { Variable, Json } from '@rcp/protocol';
 
 const CONTENT_FIELDS = new Set(['layout', 'groups', 'nodes', 'edges', 'controls', 'compute', 'views']);
 const record = (value: unknown): value is Record<string, unknown> =>
@@ -10,9 +12,16 @@ function invalid(path: string, message: string): never {
   throw new IntentError(message, [{ code: 'INTENT_AMBIGUOUS_CONTENT', severity: 'error', path, message }]);
 }
 
-function expandComposition(raw: unknown, title: string): Pick<import('./types').IntentDocumentV1, 'views' | 'layout'> {
+function expandComposition(raw: unknown, title: string, controls: unknown): Pick<import('./types').IntentDocumentV1, 'views' | 'layout'> {
   try {
-    const compiled = compileComposition(raw);
+    const variables: Record<string, Variable> = {};
+    if (Array.isArray(controls)) for (const c of controls) {
+      if (!record(c) || typeof c.id !== 'string') continue;
+      const value = c.default ?? c.value ?? (c.type === 'switch' ? false : c.type === 'select' ? (Array.isArray(c.options) ? c.options[0] : '') : c.min);
+      if (value !== undefined) variables[c.id] = { type: typeof value === 'number' ? 'number' : typeof value === 'boolean' ? 'boolean' : typeof value === 'string' ? 'string' : 'vector2', value: value as Json,
+        ...(typeof c.min === 'number' ? { min: c.min } : {}), ...(typeof c.max === 'number' ? { max: c.max } : {}) };
+    }
+    const compiled = compileBoundComposition(raw, variables);
     const views: NonNullable<import('./types').IntentDocumentV1['views']> = [];
     if (compiled.caption) views.push({ id: 'caption', type: 'text_block', text: compiled.caption });
     views.push({ id: 'diagram', type: 'vector_diagram', label: compiled.label ?? title, scene: compiled.scene });
@@ -24,7 +33,7 @@ function expandComposition(raw: unknown, title: string): Pick<import('./types').
         code: error.code, severity: 'error', path: error.path, message: error.message, ...(error.hint ? { hint: error.hint } : {}),
       }], error.code);
     }
-    throw error;
+    invalid('/composition', error instanceof Error ? error.message : String(error));
   }
 }
 
@@ -33,10 +42,10 @@ export function normalizeIntent(value: unknown): unknown {
   if (!record(value)) return value;
   const result = { ...value };
   if (result.composition !== undefined) {
-    if (result.content !== undefined || result.drawing !== undefined || [...CONTENT_FIELDS].some(key => key !== 'layout' && result[key] !== undefined)) {
+    if (result.content !== undefined || result.drawing !== undefined || [...CONTENT_FIELDS].some(key => !['layout', 'controls', 'compute'].includes(key) && result[key] !== undefined)) {
       invalid('/composition', 'Use composition alone or supply explicit nodes and views');
     }
-    const expanded = expandComposition(result.composition, typeof result.title === 'string' ? result.title : 'Composition');
+    const expanded = expandComposition(result.composition, typeof result.title === 'string' ? result.title : 'Composition', result.controls);
     if (record(result.layout) && result.layout.nodeGap !== undefined) {
       expanded.layout = { ...expanded.layout, nodeGap: result.layout.nodeGap as number };
     }

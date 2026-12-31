@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DocumentEngine, type EngineCommitResult, type PersistedDocumentHistory } from '@rcp/core';
 import { createEmptyDocument, validateDocument, type RcpDocument, type Transaction, type Json } from '@rcp/protocol';
-import { recomputeDocument } from '@rcp/runtime';
+import { recomputeCompositions } from '@rcp/intent';
 import { getPorts } from '@rcp/components/catalog';
 import { callCanvasTool, createToolContext, CANVAS_TOOLS, CANVAS_TOOL_SCHEMA_VERSION } from '@rcp/agent-tools';
 import { checkRequest } from './validation';
@@ -202,7 +202,7 @@ export async function createBridge(options: BridgeOptions): Promise<BridgeInstan
   };
   const engine = new DocumentEngine({
     validate: doc => validateDocument(doc, { getPorts }).errors,
-    recompute: doc => recomputeDocument(doc).document,
+    recompute: recomputeCompositions,
     persist,
   }, (_actor, id) => canAccess(id));
   for (const file of await readdir(options.storeDir)) {

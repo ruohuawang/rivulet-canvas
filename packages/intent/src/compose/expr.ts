@@ -9,6 +9,7 @@ import { ComposeError, fail, isRecord } from './errors';
 export interface Env {
   vars: Record<string, unknown>;
   parent?: Env;
+  budget?: { values: number; chars: number };
 }
 
 export const childEnv = (parent: Env, vars: Record<string, unknown>): Env => ({ vars, parent });
@@ -337,18 +338,35 @@ function interpolate(text: string, env: Env | undefined, path: string): string {
  * strings containing `$` are interpolated, arrays and objects resolve recursively.
  */
 export function resolveValue(raw: unknown, env: Env | undefined, path: string): unknown {
+  let root = env;
+  while (root?.parent) root = root.parent;
+  const budget = root ? (root.budget ??= { values: 0, chars: 0 }) : { values: 0, chars: 0 };
+  return resolveBounded(raw, env, path, budget, 0);
+}
+
+function resolveBounded(raw: unknown, env: Env | undefined, path: string, budget: { values: number; chars: number }, depth: number): unknown {
+  if (++budget.values > 200000 || depth > 48) fail('COMPOSE_LIMIT', path, 'Value structure exceeds resolution limits');
+  if (typeof raw === 'string' && (raw.length > 16384 || (budget.chars += raw.length) > 4000000))
+    fail('COMPOSE_LIMIT', path, 'Value text exceeds resolution limits');
   if (raw === null || raw === undefined || typeof raw === 'number' || typeof raw === 'boolean') return raw;
   if (typeof raw === 'string') {
     if (raw.startsWith('=')) return evaluateExpression(raw.slice(1), env, path);
     const ref = REF_PATTERN.exec(raw);
     if (ref) return resolveRef(ref[1], ref[2], env, path);
-    if (raw.includes('$')) return interpolate(raw, env, path);
+    if (raw.includes('$')) {
+      const text = interpolate(raw, env, path);
+      if (text.length > 16384) fail('COMPOSE_LIMIT', path, 'Interpolated text exceeds resolution limits');
+      return text;
+    }
     return raw;
   }
-  if (Array.isArray(raw)) return raw.map((item, i) => resolveValue(item, env, `${path}/${i}`));
+  if (Array.isArray(raw)) return raw.map((item, i) => resolveBounded(item, env, `${path}/${i}`, budget, depth + 1));
   if (isRecord(raw)) {
     const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(raw)) out[k] = resolveValue(v, env, `${path}/${k}`);
+    for (const [k, v] of Object.entries(raw)) {
+      if (['__proto__', 'constructor', 'prototype'].includes(k)) fail('COMPOSE_VALUE', path, 'Forbidden property');
+      out[k] = resolveBounded(v, env, `${path}/${k}`, budget, depth + 1);
+    }
     return out;
   }
   return fail('COMPOSE_VALUE', path, `Unsupported value type "${typeof raw}"`);

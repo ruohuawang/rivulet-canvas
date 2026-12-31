@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { NodeRenderer, resolveNodeProps, rendererFor, contentBlock, MarkdownView, LatexView, getPorts } from '@rcp/components';
-import { recomputeDocument } from '@rcp/runtime';
+import { recomputeCompositions } from '@rcp/intent';
 import { geometryForEdge, computeEdgeLanes, worldBounds, worldMatrix, boundsOf, rectCorners } from '@rcp/scene';
 import type { Json, RcpDocument, RcpNode } from '@rcp/protocol';
 import { createCanvasShareLink, copyCanvasShareLink, copyCanvasUrl, extractSelection } from '@rcp/clipboard';
@@ -93,7 +93,14 @@ export function InlineCanvasView({ snapshot, live, artifact, hostCapabilities, o
   const [selected, setSelected] = useState<string[]>([]);
   const [notice, setNotice] = useState('');
   const draft = useRef(snapshot);
-  useEffect(() => { draft.current = snapshot; setLocal(snapshot); setSelected(ids => ids.filter(id => Boolean(snapshot.nodes[id]))); }, [snapshot]);
+  const frame = useRef<number | null>(null);
+  const generation = useRef(0);
+  useEffect(() => {
+    generation.current++;
+    if (frame.current !== null) cancelAnimationFrame(frame.current);
+    draft.current = snapshot; setLocal(snapshot); setSelected(ids => ids.filter(id => Boolean(snapshot.nodes[id])));
+    return () => { generation.current++; if (frame.current !== null) cancelAnimationFrame(frame.current); };
+  }, [snapshot]);
   const doc = follow && live ? live : local;
   const [systemDark, setSystemDark] = useState(false);
   useEffect(() => {
@@ -110,9 +117,16 @@ export function InlineCanvasView({ snapshot, live, artifact, hostCapabilities, o
     if (follow && live) setFollow(false);
     const binding = doc.nodes[nodeId]?.bindings.value ?? doc.nodes[nodeId]?.bindings.checked;
     if (!binding || !doc.variables[binding]) return;
-    const next = structuredClone(doc);
+    const next = structuredClone(draft.current);
     next.variables[binding].value = value;
-    const computed = recomputeDocument(next).document;
+    draft.current = next;
+    const current = ++generation.current;
+    if (frame.current !== null) cancelAnimationFrame(frame.current);
+    const render = () => {
+      if (current !== generation.current) return;
+    let computed: RcpDocument;
+    try { computed = recomputeCompositions(next); }
+    catch (e) { setNotice(`参数更新失败 · ${(e as Error).message}`); return; }
     if (commit) {
       if (!onCommit) computed.revision = doc.revision + 1;
       if (onCommit) {
@@ -123,6 +137,9 @@ export function InlineCanvasView({ snapshot, live, artifact, hostCapabilities, o
       }
     }
     draft.current = computed; setLocal(computed);
+    };
+    if (commit) render();
+    else frame.current = requestAnimationFrame(render);
   }
   function select(ids: string[]) { setSelected(ids); onSelection?.(ids); }
   function toggleSelect(id: string) { select(selected.includes(id) ? selected.filter(x => x !== id) : [...selected, id]); }

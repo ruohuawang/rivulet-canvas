@@ -37,6 +37,7 @@ const composition = {
   type: 'object',
   description: 'Compositional graphics document. root is a Core node tree (primitives rect/ellipse/text/math/line/arrow/path/space; layout row/column/grid/stack/overlay/box/group/merge/arrange; map/repeat/use/transform/place/connect). Standard library components matrix, tensor, vector_space, layer_stack, operator_flow and matrix_relation are available through use.',
   properties: {
+    bindings: { type: 'object', additionalProperties: str, description: 'Map declared vars to existing control or computed variable IDs.' },
     root: { type: 'object', description: 'Root node. Example: { row: { gap: 24, children: [...] } }.' },
     define: { type: 'object', additionalProperties: true, description: 'Component definitions: name -> {params, defaults, let, body}.' },
     connects: { type: 'array', items: { type: 'object' }, description: 'Top-level connectors: {from: "A.right", to: "B.left", route: "orthogonal"|"straight"|"curve", label?}.' },

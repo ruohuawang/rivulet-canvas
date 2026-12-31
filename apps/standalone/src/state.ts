@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { canonicalJson, createEmptyDocument, exportMarkdown, serializeYaml, validateDocument, type Camera, type Json, type PatchOperation, type RcpDocument, type Transaction } from '@rcp/protocol';
 import { DocumentEngine, type PendingPreview } from '@rcp/core';
-import { recomputeDocument, evaluateTransient, FixedStepClock } from '@rcp/runtime';
+import { evaluateTransient, FixedStepClock } from '@rcp/runtime';
+import { recomputeCompositions } from '@rcp/intent';
 import { documentBounds, fitBounds, type Point } from '@rcp/scene';
 import { EditorController, interpretShortcut, type ToolMode } from '@rcp/editor';
 import { IndexedDbDocumentRepository, type StoredDocumentMeta } from '@rcp/storage';
@@ -22,11 +23,11 @@ function assertIssues(doc: RcpDocument): void {
 export function useWorkspace() {
   const engine = useMemo(() => new DocumentEngine({
     validate: doc => validateDocument(doc).errors,
-    recompute: doc => recomputeDocument(doc).document,
+    recompute: recomputeCompositions,
   }), []);
   const repo = useMemo(() => new IndexedDbDocumentRepository({
     validate: assertIssues,
-    recompute: doc => recomputeDocument(doc).document,
+    recompute: recomputeCompositions,
   }), []);
   const controller = useMemo(() => new EditorController(), []);
 
@@ -612,14 +613,25 @@ export function useWorkspace() {
   const history = sharedRef.current ? sharedHistory : doc ? engine.getHistoryState(doc.id) : { undoDepth: 0, redoDepth: 0 };
   const events = doc ? engine.getEvents(doc.id, 0, 50).events : [];
 
-  // Transient slider / simulation updates. No revision or storage write until commit.
-  const runtimeDoc = useMemo<RcpDocument | null>(() => {
-    if (!doc) return null;
-    const overrides = { ...(transientOverrides ?? {}), ...(simFrame ? { __rcpFrame: simFrame } : {}) };
-    if (!Object.keys(overrides).length) return doc;
-    const result = evaluateTransient(doc, overrides);
-    return result.document;
-  }, [doc, transientOverrides, simFrame]);
+  // Coalesce input changes and discard work belonging to an older document or input.
+  const [transientScene, setTransientScene] = useState<{ base: RcpDocument; document: RcpDocument } | null>(null);
+  const previewGeneration = useRef(0);
+  useEffect(() => {
+    const generation = ++previewGeneration.current;
+    if (!doc || (!transientOverrides && !simFrame)) { setTransientScene(null); return; }
+    const timer = window.setTimeout(() => {
+      try {
+        const overrides = { ...(transientOverrides ?? {}), ...(simFrame ? { __rcpFrame: simFrame } : {}) };
+        const evaluated = evaluateTransient(doc, overrides);
+        const next = recomputeCompositions(evaluated.document);
+        if (generation === previewGeneration.current) setTransientScene({ base: doc, document: next });
+      } catch (e) {
+        if (generation === previewGeneration.current) notify(`Composition preview: ${(e as Error).message}`, 'error');
+      }
+    }, 16);
+    return () => { window.clearTimeout(timer); previewGeneration.current++; };
+  }, [doc, transientOverrides, simFrame, notify]);
+  const runtimeDoc = transientScene?.base === doc ? transientScene.document : doc;
 
   const setControlTransient = useCallback((varId: string, value: Json) => {
     setTransientOverrides({ [varId]: value });

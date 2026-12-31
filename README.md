@@ -1,5 +1,10 @@
 # Rivulet Canvas
 
+## 1.1.0 语义源与响应式组合
+
+组合图形保存版本化 DSL 和变量绑定。选中矢量图后可在 Inspector 修改矩阵参数、标签、色标与方向。控件变化会重排图形并重新路由连线。示例见 [06-reactive-shared-basis.yaml](examples/compositions/06-reactive-shared-basis.yaml)。选区复制导出静态快照，整篇复制保留可编辑源。
+
+
 [English README](README.en.md)
 
 Rivulet Canvas 是一个本地运行的交互画布。你可以在 DeepSeek Harness 的对话中生成图表、流程图和参数实验，拖动控件观察结果，也可以打开独立画布继续查看和编辑。
@@ -118,7 +123,7 @@ corepack pnpm exec playwright test tests/e2e/v109-composition.spec.ts
 ## Windows 安装
 
 1. 准备 Node.js 20.19 或更高版本、pnpm 和 DeepSeek Harness 0.3.0-rc.5 或更高版本。打开 PowerShell，分别运行 `node --version`、`npm --version` 和 `dsh --version`，确认命令可用。
-2. 打开 [Verify canvas 构建列表](https://github.com/ruohuawang/rivulet-canvas/actions/workflows/verify.yml)，选择最近一次成功的运行。在 Artifacts 下载 `rivulet-canvas-v1.0.9`（文件 `rivulet-canvas-v1.0.9.zip`）。
+2. 打开 [Verify canvas 构建列表](https://github.com/ruohuawang/rivulet-canvas/actions/workflows/verify.yml)，选择最近一次成功的运行。在 Artifacts 下载 `rivulet-canvas-v1.1.0`（文件 `rivulet-canvas-v1.1.0.zip`）。
 3. 将 ZIP **全部直接解压**到固定目录：这是扁平 ZIP，`Install-RivuletCanvas.cmd`、cli.mjs、`plugin/`、`skills/` 都在根目录，不要再套一层 `rivulet-canvas/` 子目录。找到 `Install-RivuletCanvas.cmd` 和 `README-安装使用.md`，保留发行目录里的全部文件。
 4. 关闭旧的 DSH Web 窗口，双击 `Install-RivuletCanvas.cmd` 安装插件。安装器通过 `dsh plugin --profile web add <tarball>` 注册打包后的 `plugin/`，并启动本地服务。安装完成后运行 `Open-Host-RivuletCanvas.cmd`，打开加载画布插件的 DSH Web。
 
