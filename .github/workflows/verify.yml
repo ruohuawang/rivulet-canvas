@@ -38,7 +38,7 @@ jobs:
   dsh-host-probe:
     runs-on: ubuntu-latest
     env:
-      RCP_DSH_PROBE_LOG_DIR: ${{ runner.temp }}/dsh-probe-logs
+      RCP_DSH_PROBE_LOG_DIR: ${{ github.workspace }}/.probe/dsh-1.0.8
       RCP_DSH_PROBE_TIMEOUT_MS: '240000'
     steps:
       - uses: actions/checkout@v4
