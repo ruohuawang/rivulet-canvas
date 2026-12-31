@@ -148,7 +148,7 @@ test('agent creates, browser drags, agent proposes, browser accepts, snapshot su
   await expect(page.getByText('Disconnected · read only')).toBeVisible();
   await page.getByRole('button', { name: 'Reconnect' }).click();
   try {
-    await expect(page.getByText('Shared', { exact: true })).toBeVisible();
+    await expect(page.getByText('Shared', { exact: true })).toBeVisible({ timeout: 30000 });
   } catch (error) {
     const diagnostics = await page.evaluate(() => (window as unknown as { __rcpBridgeDiagnostics?: () => unknown[] }).__rcpBridgeDiagnostics?.() ?? []);
     console.error('Bridge diagnostics:', JSON.stringify(diagnostics, null, 2));

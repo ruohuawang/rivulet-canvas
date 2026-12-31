@@ -134,17 +134,17 @@ export function useWorkspace() {
     let health: Awaited<ReturnType<BridgeClient['health']>> | undefined;
     let lastError: unknown;
     // Bounded recovery: Chromium's socket pool can keep returning ERR_CONNECTION_REFUSED
-    // for a few seconds after a bridge restart on the same port, even once Node sees it up.
-    // Each attempt also gets its own deadline so a request stuck on a stale pooled socket
-    // cannot consume the whole recovery window.
-    for (let attempt = 0; attempt < 10 && openSeqRef.current === seq; attempt++) {
+    // for several seconds after a bridge restart on the same port, even once Node sees it up,
+    // and a busy machine stretches that window. Each attempt also gets its own deadline so a
+    // request stuck on a stale pooled socket cannot consume the whole recovery window.
+    for (let attempt = 0; attempt < 24 && openSeqRef.current === seq; attempt++) {
       const controller = new AbortController();
       const deadline = window.setTimeout(() => controller.abort(), 2000);
       try { health = await client.health(controller.signal); break; }
       catch (e) {
         lastError = e;
         recordBridgeDiagnostic({ client: client.clientId, event: 'reconnect:health-retry', attempt: attempt + 1, error: (e as Error).message });
-        await new Promise(resolve => window.setTimeout(resolve, Math.min(150 * (attempt + 1), 350)));
+        await new Promise(resolve => window.setTimeout(resolve, Math.min(150 * (attempt + 1), 500)));
       } finally { window.clearTimeout(deadline); }
     }
     if (openSeqRef.current !== seq) return;
