@@ -420,8 +420,16 @@ function expandMap(
   const over = resolveValue(spec.map, env, `${path}/map`);
   let count: number;
   let values: unknown[] | null = null;
-  if (Array.isArray(over)) { values = over; count = over.length; }
-  else if (over === null || over === undefined) {
+  if (Array.isArray(over)) {
+    values = over; count = over.length;
+    // Real data arrays must match the declared shape; illustrative data is only used when no array is supplied.
+    if (spec.count !== undefined) {
+      const wanted = Math.floor(resolveNumber(spec.count, env, `${path}/count`));
+      if (wanted !== over.length) {
+        fail('COMPOSE_MAP', `${path}/count`, `map value has ${over.length} items but count is ${wanted}`, 'Pass exactly count items (for example rows * cols values), or omit the values array to use illustrative data.');
+      }
+    }
+  } else if (over === null || over === undefined) {
     if (spec.count === undefined) fail('COMPOSE_MAP', `${path}/map`, 'map needs an array value or a "count" expression');
     count = Math.floor(resolveNumber(spec.count, env, `${path}/count`));
   } else if (typeof over === 'number' && Number.isFinite(over)) count = Math.floor(over);

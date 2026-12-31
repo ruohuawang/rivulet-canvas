@@ -164,7 +164,10 @@ fill: { scale: teal, value: '$v', domain: [0, 1] }
 ## Standard library
 
 All six components are written in the Core language (see `packages/intent/src/compose/stdlib.ts`)
-and compile through the same engine:
+and compile through the same engine. When a real `values` array is supplied to `matrix` (or
+`matrix_relation`), its length must equal `rows * cols` and every entry must be a finite number;
+otherwise the compiler raises `COMPOSE_MAP` (shape) or `COMPOSE_SCALE` (value). Omit `values` to use
+fixed-seed illustrative data and say so in `note`.
 
 | Component | Parameters (defaults) | Produces |
 |---|---|---|

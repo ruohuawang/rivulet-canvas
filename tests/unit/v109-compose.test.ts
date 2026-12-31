@@ -374,6 +374,17 @@ describe('composition components: map, repeat, use, define', () => {
     expectComposeError(() => compile({ define: { bad: { body: { when: '= false', rect: { size: [1, 1] } } } }, root: { use: 'bad' } }), 'COMPOSE_COMPONENT_EMPTY');
   });
 
+  it('validates real matrix values: shape must match rows x cols and every value must be finite', () => {
+    const err = expectComposeError(() => compile({ background: false, root: { use: 'matrix', args: { rows: 2, cols: 3, values: [1, 0.5, 0, -0.5, -1] } } }), 'COMPOSE_MAP', '/count');
+    expect(err.message).toContain('5 items');
+    expect(err.message).toContain('6');
+    expectComposeError(() => compile({ background: false, root: { use: 'matrix', args: { rows: 2, cols: 2, values: [1, 2, 3, 4, 5] } } }), 'COMPOSE_MAP', '/count');
+    expectComposeError(() => compile({ background: false, root: { use: 'matrix', args: { rows: 1, cols: 2, values: [1, 'x'] } } }), 'COMPOSE_SCALE');
+    // The right shape compiles and uses exactly the supplied values.
+    const ok = compile({ background: false, margin: 0, root: { use: 'matrix', args: { rows: 1, cols: 3, values: [0, 0.5, 1], cell: 10, gap: 0, scale: 'teal', domain: [0, 1] } } });
+    expect(rects(ok).map(r => r.fill)).toEqual([scaleColor('teal', 0, [0, 1]), scaleColor('teal', 0.5, [0, 1]), scaleColor('teal', 1, [0, 1])]);
+  });
+
   it('exposes the six stdlib components', () => {
     expect([...STDLIB_NAMES].sort()).toEqual(['layer_stack', 'matrix', 'matrix_relation', 'operator_flow', 'tensor', 'vector_space']);
   });
